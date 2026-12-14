@@ -5,7 +5,7 @@ import { useState } from 'react';
 const isInExtensionPanel = () =>
   typeof chrome !== 'undefined' && !!chrome.runtime?.id && window.innerWidth < 600;
 import ControlBar from '@/components/ControlBar';
-import { StreamAudio } from '@/components/MediaStreamElement';
+import { StreamAudio, MicMonitor } from '@/components/MediaStreamElement';
 import ScreenStage from '@/components/ScreenStage';
 import { useWatchRoom } from '@/hooks/useWatchRoom';
 
@@ -148,6 +148,8 @@ export default function RoomScreen({ roomCode, maxPeers, onLeave }: RoomScreenPr
 
       {/* Mic audio — only mount after user gesture to satisfy autoplay policy */}
       {voicesUnmuted && room.micStreams.map((s, i) => <StreamAudio key={i} stream={s} />)}
+      {/* Loop local mic back to own speakers so everyone hears themselves */}
+      <MicMonitor stream={room.localMicStream} />
     </Flex>
   );
 }

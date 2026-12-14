@@ -139,9 +139,12 @@ export function useWatchRoom(roomCode: string, maxPeers: number) {
     broadcastMeta({ sharing: true });
   };
 
+  const [localMicStream, setLocalMicStream] = useState<MediaStream | null>(null);
+
   const toggleMic = async () => {
     if (localTracksRef.current[TRACK_SLOT.mic]) {
       releaseLocalTrack(TRACK_SLOT.mic);
+      setLocalMicStream(null);
       broadcastMeta({ micOn: false });
       return;
     }
@@ -157,6 +160,7 @@ export function useWatchRoom(roomCode: string, maxPeers: number) {
       const [track] = stream.getAudioTracks();
       if (!track) return;
       setLocalTrack(TRACK_SLOT.mic, track);
+      setLocalMicStream(new MediaStream([track]));
       console.log('[mic] track acquired, pc present?', Object.values(peersRef.current).map(p => !!p.pc));
       broadcastMeta({ micOn: true });
     } catch (e) {
@@ -399,6 +403,7 @@ export function useWatchRoom(roomCode: string, maxPeers: number) {
     partnerScreenAudio,
     micStreams,
     localScreen,
+    localMicStream,
     isSharing: selfMeta.sharing,
     micOn: selfMeta.micOn,
     mediaError,

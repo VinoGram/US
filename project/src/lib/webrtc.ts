@@ -13,12 +13,12 @@ export const ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun1.l.google.com:19302' },
   {
     urls: [
-      'turn:openrelay.metered.ca:80',
-      'turn:openrelay.metered.ca:443',
-      'turn:openrelay.metered.ca:443?transport=tcp',
+      'turn:turn.cloudflare.com:3478',
+      'turn:turn.cloudflare.com:3478?transport=tcp',
+      'turns:turn.cloudflare.com:5349',
     ],
-    username: 'openrelayproject',
-    credential: 'openrelayproject',
+    username: import.meta.env.VITE_CF_TURN_USERNAME,
+    credential: import.meta.env.VITE_CF_TURN_CREDENTIAL,
   },
 ];
 
