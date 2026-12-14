@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import LandingScreen from '@/components/LandingScreen';
 import RoomScreen from '@/components/RoomScreen';
 import { isValidRoomCode, normalizeRoomCode } from '@/lib/roomCode';
-import { getSessionId, clearSession } from '@/lib/session';
+import { getSessionId, clearSession, getHostToken } from '@/lib/session';
 
 function readRoomFromUrl(): string | null {
   const code = normalizeRoomCode(new URLSearchParams(window.location.search).get('room') ?? '');
@@ -16,7 +16,10 @@ export default function App() {
   const savedName = (() => { try { return sessionStorage.getItem('us_display_name'); } catch { return null; } })();
 
   const [room, setRoom] = useState<RoomEntry | null>(() => {
-    if (urlCode && savedName) return { code: urlCode, name: savedName, limit: 8, isCreator: false };
+    if (urlCode && savedName) {
+      const wasHost = !!getHostToken(urlCode);
+      return { code: urlCode, name: savedName, limit: 8, isCreator: wasHost };
+    }
     return null;
   });
   const [landingError, setLandingError] = useState<string | null>(null);

@@ -221,7 +221,8 @@ export function useWatchRoom(
   const startShare = async () => {
     console.log('[S1] share button clicked — getDisplayMedia available:', !!navigator.mediaDevices?.getDisplayMedia);
     if (!navigator.mediaDevices?.getDisplayMedia) {
-      setMediaError('Screen sharing only works on a computer.');
+      const msg = 'Screen sharing only works on a computer.';
+      setMediaError(msg); pushToast(msg);
       return;
     }
     // getDisplayMedia MUST be the first thing called — no awaits or state updates before it
@@ -231,11 +232,10 @@ export function useWatchRoom(
     } catch (e) {
       const err = e as DOMException;
       console.error('[S2] getDisplayMedia failed:', err.name, err.message);
-      if (err.name === 'NotAllowedError') {
-        setMediaError('Permission denied. Click Share screen and allow access.');
-      } else {
-        setMediaError(`Could not share screen: ${err.message || err.name}`);
-      }
+      const msg = err.name === 'NotAllowedError'
+        ? 'Permission denied. Allow screen access and try again.'
+        : `Could not share screen: ${err.message || err.name}`;
+      setMediaError(msg); pushToast(msg);
       return;
     }
     const [video] = stream.getVideoTracks();

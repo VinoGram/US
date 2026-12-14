@@ -367,6 +367,7 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
   }, []);
 
   const isMobile = winW < 700;
+  const canShare = !!navigator.mediaDevices?.getDisplayMedia;
 
   const enterFullscreen = useCallback(() => {
     videoWrapRef.current?.requestFullscreen?.().catch(() => {});
@@ -587,7 +588,7 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
       </main>
 
       <div style={s.floatBar} role="toolbar" aria-label="Controls">
-        {isHost && !isMobile && (
+        {isHost && (canShare ? (
           <button
             style={{
               ...s.primaryBtn,
@@ -604,12 +605,11 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
             {room.isSharing ? <MonitorOffIcon size={20} /> : <MonitorIcon size={20} />}
             <span style={s.btnLabel}>{room.isSharing ? 'Stop' : 'Share'}</span>
           </button>
-        )}
-        {isHost && isMobile && (
+        ) : (
           <div style={{ fontSize: 11, color: 'rgba(255,255,240,0.4)', padding: '0 4px', maxWidth: 140, textAlign: 'center', lineHeight: 1.4 }}>
             Screen sharing only works on a computer
           </div>
-        )}
+        ))}
 
         <SecondaryBtn onClick={room.toggleCamera} active={room.cameraOn} disabled={!connected}
           label={room.cameraOn ? 'Camera on' : 'Camera off'}
