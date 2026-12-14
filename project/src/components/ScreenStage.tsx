@@ -6,7 +6,6 @@ import { StreamVideo, StreamAudio } from '@/components/MediaStreamElement';
 
 interface ScreenStageProps {
   roomCode: string;
-  isHost: boolean;
   partnerOnline: boolean;
   partnerSharing: boolean;
   partnerScreen: MediaStream | null;
@@ -26,7 +25,6 @@ function StageMessage({ icon, title, children }: { icon?: ReactNode; title: stri
 
 export default function ScreenStage({
   roomCode,
-  isHost,
   partnerOnline,
   partnerSharing,
   partnerScreen,
@@ -131,18 +129,15 @@ export default function ScreenStage({
     );
   } else if (!partnerOnline) {
     content = (
-      <StageMessage title={isHost ? 'Waiting for viewers' : 'Waiting for host'}>
-        {isHost && <InviteLink roomCode={roomCode} />}
-        {!isHost && <Text fontSize="sm" color="whiteAlpha.600">The host hasn't started sharing yet.</Text>}
+      <StageMessage title="Waiting for your partner">
+        <InviteLink roomCode={roomCode} />
       </StageMessage>
     );
   } else {
     content = (
-      <StageMessage icon={<Icon as={Monitor} boxSize={10} color="yellow.400" />} title={isHost ? 'Viewers are ready' : 'Waiting for host to share'}>
+      <StageMessage icon={<Icon as={Monitor} boxSize={10} color="yellow.400" />} title="Your partner is here">
         <Text maxW="sm" fontSize="sm" color="whiteAlpha.600">
-          {isHost
-            ? 'Press Share screen below to start streaming.'
-            : 'The host will start sharing soon.'}
+          Press Share screen below to show your movie. Your partner will see it live.
         </Text>
       </StageMessage>
     );

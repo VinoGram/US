@@ -17,7 +17,8 @@ interface PeerState {
   tracks: Partial<Record<TrackSlot, MediaStreamTrack>>;
 }
 
-export function useWatchRoom(roomCode: string, maxPeers: number) {
+export function useWatchRoom(roomCode: string) {
+  const maxPeers = 2;
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [peers, setPeers] = useState<Record<string, PeerState>>({});
   const [selfMeta, setSelfMeta] = useState<PresenceMeta>(DEFAULT_META);

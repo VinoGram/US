@@ -11,15 +11,6 @@ export const SLOT_KINDS = ['video', 'audio', 'audio'] as const;
 export const ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
-  {
-    urls: [
-      'turn:turn.cloudflare.com:3478',
-      'turn:turn.cloudflare.com:3478?transport=tcp',
-      'turns:turn.cloudflare.com:5349',
-    ],
-    username: import.meta.env.VITE_CF_TURN_USERNAME,
-    credential: import.meta.env.VITE_CF_TURN_CREDENTIAL,
-  },
 ];
 
 export const PEER_CONFIG = {

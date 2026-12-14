@@ -1,9 +1,6 @@
-import { Box, Flex, HStack, Icon, Text, Button } from '@chakra-ui/react';
-import { LogOut, TriangleAlert, Mic, MicOff, Maximize2, Volume2 } from 'lucide-react';
 import { useState } from 'react';
-
-const isInExtensionPanel = () =>
-  typeof chrome !== 'undefined' && !!chrome.runtime?.id && window.innerWidth < 600;
+import { Box, Flex, HStack, Icon, Text, Button } from '@chakra-ui/react';
+import { LogOut, TriangleAlert, Mic, MicOff, Volume2 } from 'lucide-react';
 import ControlBar from '@/components/ControlBar';
 import { StreamAudio, MicMonitor } from '@/components/MediaStreamElement';
 import ScreenStage from '@/components/ScreenStage';
@@ -11,24 +8,23 @@ import { useWatchRoom } from '@/hooks/useWatchRoom';
 
 interface RoomScreenProps {
   roomCode: string;
-  maxPeers: number;
   onLeave: () => void;
 }
 
-export default function RoomScreen({ roomCode, maxPeers, onLeave }: RoomScreenProps) {
-  const room = useWatchRoom(roomCode, maxPeers);
+export default function RoomScreen({ roomCode, onLeave }: RoomScreenProps) {
+  const room = useWatchRoom(roomCode);
   const connected = room.status === 'connected';
   const [voicesUnmuted, setVoicesUnmuted] = useState(false);
 
   let statusLabel: string;
   if (room.status === 'error') statusLabel = 'Disconnected';
-  else if (room.status === 'connecting') statusLabel = room.isHost ? 'Starting room' : 'Joining room';
-  else if (room.partnerCount > 0) statusLabel = room.isHost ? `${room.partnerCount} watching` : 'Watching live';
-  else statusLabel = room.isHost ? 'Waiting for viewers' : 'Connected';
+  else if (room.status === 'connecting') statusLabel = 'Connecting...';
+  else if (room.partnerOnline) statusLabel = 'Partner connected';
+  else statusLabel = 'Waiting for partner';
 
   const dotColor =
     room.status === 'error' ? 'red.400' :
-    connected ? 'green.400' : 'yellow.300';
+    room.partnerOnline && connected ? 'green.400' : 'yellow.300';
 
   return (
     <Flex direction="column" minH="100vh" bg="gray.950" color="whiteAlpha.900">
@@ -44,7 +40,7 @@ export default function RoomScreen({ roomCode, maxPeers, onLeave }: RoomScreenPr
         py={3}
       >
         <HStack spacing={3} minW={0}>
-          <img src="/Asset/icon.png" alt="logo" style={{ height: '160px' }} />
+          <Text className="font-brand" fontSize="xl" color="yellow.400" lineHeight={1}>US</Text>
           <Text
             borderRadius="md"
             bg="whiteAlpha.100"
@@ -57,9 +53,6 @@ export default function RoomScreen({ roomCode, maxPeers, onLeave }: RoomScreenPr
           >
             {roomCode}
           </Text>
-          {room.isHost && (
-            <Text fontSize="xs" color="yellow.400" fontWeight="semibold">HOST</Text>
-          )}
         </HStack>
         <HStack spacing={3}>
           <HStack
@@ -79,7 +72,6 @@ export default function RoomScreen({ roomCode, maxPeers, onLeave }: RoomScreenPr
             />
             <Text>{statusLabel}</Text>
           </HStack>
-          {/* Unmute voices button — shown when peers have active mics */}
           {room.micStreams.length > 0 && !voicesUnmuted && (
             <Button
               size="sm"
@@ -89,18 +81,6 @@ export default function RoomScreen({ roomCode, maxPeers, onLeave }: RoomScreenPr
               onClick={() => setVoicesUnmuted(true)}
             >
               Unmute voices
-            </Button>
-          )}
-          {isInExtensionPanel() && (
-            <Button
-              variant="ghost"
-              size="sm"
-              leftIcon={<Icon as={Maximize2} boxSize={4} />}
-              color="whiteAlpha.700"
-              _hover={{ bg: 'whiteAlpha.100', color: 'whiteAlpha.900' }}
-              onClick={() => window.open(window.location.href, '_blank', `width=${screen.width},height=${screen.height},left=0,top=0`)}
-            >
-              <Text display={{ base: 'none', sm: 'inline' }}>Full screen</Text>
             </Button>
           )}
           <Button
@@ -118,13 +98,12 @@ export default function RoomScreen({ roomCode, maxPeers, onLeave }: RoomScreenPr
 
       <Flex as="main" flex={1} direction="column" gap={4} p={{ base: 4, sm: 6 }}>
         {room.status === 'error' && (
-          <Banner>{room.partnerCount === 0 ? 'This room is full or does not exist.' : 'Connection lost. Refresh to rejoin.'}</Banner>
+          <Banner>Connection lost. Refresh the page to rejoin.</Banner>
         )}
         {room.mediaError && <Banner>{room.mediaError}</Banner>}
 
         <ScreenStage
           roomCode={roomCode}
-          isHost={room.isHost}
           partnerOnline={room.partnerOnline}
           partnerSharing={room.partnerSharing}
           partnerScreen={room.partnerScreen}
@@ -132,23 +111,17 @@ export default function RoomScreen({ roomCode, maxPeers, onLeave }: RoomScreenPr
           localScreen={room.localScreen}
         />
 
-        {/* Only host sees screen share controls, everyone gets mic */}
-        {room.isHost ? (
-          <ControlBar
-            disabled={!connected}
-            isSharing={room.isSharing}
-            micOn={room.micOn}
-            onToggleShare={room.isSharing ? room.stopShare : room.startShare}
-            onToggleMic={room.toggleMic}
-          />
-        ) : (
-          <MicBar disabled={!connected} micOn={room.micOn} onToggleMic={room.toggleMic} />
-        )}
+        <ControlBar
+          disabled={!connected}
+          isSharing={room.isSharing}
+          partnerSharing={room.partnerSharing}
+          micOn={room.micOn}
+          onToggleShare={room.isSharing ? room.stopShare : room.startShare}
+          onToggleMic={room.toggleMic}
+        />
       </Flex>
 
-      {/* Mic audio — only mount after user gesture to satisfy autoplay policy */}
       {voicesUnmuted && room.micStreams.map((s, i) => <StreamAudio key={i} stream={s} />)}
-      {/* Loop local mic back to own speakers so everyone hears themselves */}
       <MicMonitor stream={room.localMicStream} />
     </Flex>
   );
