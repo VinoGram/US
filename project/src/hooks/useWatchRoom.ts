@@ -7,22 +7,22 @@ export type ConnectionStatus = 'connecting' | 'connected' | 'error';
 interface PresenceMeta { sharing: boolean; micOn: boolean; }
 const DEFAULT_META: PresenceMeta = { sharing: false, micOn: false };
 
-function slotId(roomCode: string, slot: number) { return `${roomCode}-${slot}`; }
-
 interface PeerState {
   dataConn: DataConnection | null;
   mediaConn: MediaConnection | null;
-  pc: RTCPeerConnection | null;       // resolved RTCPeerConnection, stored once
+  pc: RTCPeerConnection | null;
   meta: PresenceMeta;
   tracks: Partial<Record<TrackSlot, MediaStreamTrack>>;
 }
 
+function hostId(roomCode: string) { return `us-room-${roomCode}`; }
+
 export function useWatchRoom(roomCode: string) {
-  const maxPeers = 2;
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [peers, setPeers] = useState<Record<string, PeerState>>({});
   const [selfMeta, setSelfMeta] = useState<PresenceMeta>(DEFAULT_META);
   const [localScreen, setLocalScreen] = useState<MediaStream | null>(null);
+  const [localMicStream, setLocalMicStream] = useState<MediaStream | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [isHost, setIsHost] = useState(false);
 
@@ -34,59 +34,46 @@ export function useWatchRoom(roomCode: string) {
     [TRACK_SLOT.screenAudio]: null,
     [TRACK_SLOT.mic]: null,
   });
-  const pendingTracksRef = useRef<
-    Record<string, Partial<Record<TrackSlot, MediaStreamTrack | null>>>
-  >({});
   const peersRef = useRef<Record<string, PeerState>>({});
+  const pendingRef = useRef<Record<string, Partial<Record<TrackSlot, MediaStreamTrack | null>>>>({});
 
-  const updatePeer = (peerId: string, patch: Partial<PeerState>) => {
-    const prev = peersRef.current[peerId];
-    peersRef.current = {
-      ...peersRef.current,
-      [peerId]: {
-        dataConn: null,
-        mediaConn: null,
-        pc: null,
-        meta: DEFAULT_META,
-        tracks: {},
-        ...prev,
-        ...patch,
-      },
-    };
+  const updatePeer = (id: string, patch: Partial<PeerState>) => {
+    const prev = peersRef.current[id] ?? { dataConn: null, mediaConn: null, pc: null, meta: DEFAULT_META, tracks: {} };
+    peersRef.current = { ...peersRef.current, [id]: { ...prev, ...patch } };
     setPeers({ ...peersRef.current });
   };
 
-  const removePeer = (peerId: string) => {
-    const { [peerId]: _, ...rest } = peersRef.current;
+  const removePeer = (id: string) => {
+    const { [id]: _, ...rest } = peersRef.current;
     peersRef.current = rest;
     setPeers({ ...rest });
   };
 
   const broadcastMeta = (patch: Partial<PresenceMeta>) => {
     selfMetaRef.current = { ...selfMetaRef.current, ...patch };
-    setSelfMeta(selfMetaRef.current);
+    setSelfMeta({ ...selfMetaRef.current });
     Object.values(peersRef.current).forEach(p => {
-      try {
-        if (p.dataConn?.open) p.dataConn.send({ type: 'meta', payload: selfMetaRef.current });
-      } catch (e) {
-        console.warn('[watch] meta send failed', e);
-      }
+      if (p.dataConn?.open) p.dataConn.send({ type: 'meta', payload: selfMetaRef.current });
     });
   };
 
-  // Push a track to all connected peers; queue it if pc isn't resolved yet
+  const pushTrackToPeer = (id: string, slot: TrackSlot, track: MediaStreamTrack | null) => {
+    const p = peersRef.current[id];
+    if (p?.pc) {
+      setSlotTrack(p.pc, slot, track);
+    } else {
+      const q = pendingRef.current[id] ?? {};
+      q[slot] = track;
+      pendingRef.current[id] = q;
+    }
+  };
+
   const setLocalTrack = (slot: TrackSlot, track: MediaStreamTrack | null) => {
     localTracksRef.current[slot] = track;
-    // Everyone sends their mic; only host sends screen tracks
-    if (slot !== TRACK_SLOT.mic && !isHostRef.current) return;
-    Object.entries(peersRef.current).forEach(([peerId, p]) => {
-      if (p.pc) {
-        setSlotTrack(p.pc, slot, track);
-      } else {
-        const q = pendingTracksRef.current[peerId] ?? {};
-        q[slot] = track;
-        pendingTracksRef.current[peerId] = q;
-      }
+    // Host sends screen + mic to all; guests send only mic
+    Object.keys(peersRef.current).forEach(id => {
+      if (!isHostRef.current && slot !== TRACK_SLOT.mic) return;
+      pushTrackToPeer(id, slot, track);
     });
   };
 
@@ -103,12 +90,8 @@ export function useWatchRoom(roomCode: string) {
   };
 
   const startShare = async () => {
-    if (!isHostRef.current) return;
     if (!navigator.mediaDevices?.getDisplayMedia) {
-      setMediaError(isIOS()
-        ? 'Screen sharing requires Safari on iOS 16.4 or later.'
-        : "Screen sharing isn't supported in this browser."
-      );
+      setMediaError("Screen sharing isn't supported in this browser.");
       return;
     }
     setMediaError(null);
@@ -117,19 +100,16 @@ export function useWatchRoom(roomCode: string) {
       stream = await navigator.mediaDevices.getDisplayMedia(getScreenConstraints());
     } catch (e) {
       if (e instanceof DOMException && e.name === 'NotAllowedError') return;
-      // Retry without audio constraints (some browsers reject them)
-      try {
-        stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
-      } catch (e2) {
+      try { stream = await navigator.mediaDevices.getDisplayMedia({ video: true }); }
+      catch (e2) {
         if (e2 instanceof DOMException && e2.name === 'NotAllowedError') return;
-        setMediaError(`Could not start screen sharing: ${e2 instanceof Error ? e2.message : String(e2)}`);
+        setMediaError('Could not start screen sharing.');
         return;
       }
     }
     const [video] = stream.getVideoTracks();
     const [audio] = stream.getAudioTracks();
     if (!video) { stream.getTracks().forEach(t => t.stop()); return; }
-    // Release previous screen tracks without broadcasting meta:false
     localTracksRef.current[TRACK_SLOT.screenVideo]?.stop();
     localTracksRef.current[TRACK_SLOT.screenAudio]?.stop();
     setLocalTrack(TRACK_SLOT.screenVideo, video);
@@ -138,8 +118,6 @@ export function useWatchRoom(roomCode: string) {
     setLocalScreen(new MediaStream([video]));
     broadcastMeta({ sharing: true });
   };
-
-  const [localMicStream, setLocalMicStream] = useState<MediaStream | null>(null);
 
   const toggleMic = async () => {
     if (localTracksRef.current[TRACK_SLOT.mic]) {
@@ -151,199 +129,190 @@ export function useWatchRoom(roomCode: string) {
     setMediaError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          ...(isIOS() ? { sampleRate: { ideal: 16000 } } : {}),
-        },
+        audio: { echoCancellation: true, noiseSuppression: true },
       });
       const [track] = stream.getAudioTracks();
       if (!track) return;
       setLocalTrack(TRACK_SLOT.mic, track);
       setLocalMicStream(new MediaStream([track]));
-      console.log('[mic] track acquired, pc present?', Object.values(peersRef.current).map(p => !!p.pc));
       broadcastMeta({ micOn: true });
     } catch (e) {
       if (e instanceof DOMException && e.name === 'NotAllowedError') {
-        setMediaError('Microphone permission was denied. Allow access in your browser settings.');
-      } else if (e instanceof DOMException && e.name === 'NotFoundError') {
-        setMediaError('No microphone found on this device.');
+        setMediaError('Microphone permission denied. Allow access in your browser settings.');
       } else {
-        setMediaError(`Couldn't turn on your microphone: ${e instanceof Error ? e.message : String(e)}`);
+        setMediaError("Couldn't turn on your microphone.");
       }
     }
   };
 
-  const setupDataConn = (conn: DataConnection) => {
-    const peerId = conn.peer;
-    // Preserve existing tracks/meta/pc — data and media connections can arrive in any order
-    updatePeer(peerId, {
-      dataConn: conn,
-      meta: peersRef.current[peerId]?.meta ?? DEFAULT_META,
-      tracks: peersRef.current[peerId]?.tracks ?? {},
-      pc: peersRef.current[peerId]?.pc ?? null,
-      mediaConn: peersRef.current[peerId]?.mediaConn ?? null,
+  // Wire up a fully established RTCPeerConnection for a peer
+  const wirePc = (peerId: string, pc: RTCPeerConnection) => {
+    updatePeer(peerId, { pc });
+
+    // Push all applicable local tracks immediately
+    Object.entries(localTracksRef.current).forEach(([slot, track]) => {
+      const s = Number(slot) as TrackSlot;
+      if (!isHostRef.current && s !== TRACK_SLOT.mic) return;
+      if (track) setSlotTrack(pc, s, track);
     });
+
+    // Drain pending queue
+    const queued = pendingRef.current[peerId];
+    if (queued) {
+      Object.entries(queued).forEach(([slot, track]) =>
+        setSlotTrack(pc, Number(slot) as TrackSlot, track ?? null)
+      );
+      delete pendingRef.current[peerId];
+    }
+
+    let stopAdapt: (() => void) | null = null;
+
+    pc.addEventListener('iceconnectionstatechange', () => {
+      const s = pc.iceConnectionState;
+      if (s === 'connected' || s === 'completed') {
+        setStatus('connected');
+        // Re-push tracks on ICE connect to be safe
+        Object.entries(localTracksRef.current).forEach(([slot, track]) => {
+          const n = Number(slot) as TrackSlot;
+          if (!isHostRef.current && n !== TRACK_SLOT.mic) return;
+          if (track) setSlotTrack(pc, n, track);
+        });
+        if (isHostRef.current && !stopAdapt) stopAdapt = adaptBitrate(pc);
+      }
+      if (s === 'disconnected' || s === 'failed' || s === 'closed') {
+        stopAdapt?.(); stopAdapt = null;
+      }
+    });
+
+    pc.addEventListener('track', (event) => {
+      const slot = slotForReceiver(pc, event.receiver);
+      if (slot === -1) return;
+      updatePeer(peerId, {
+        tracks: { ...peersRef.current[peerId]?.tracks, [slot]: event.track },
+      });
+    });
+  };
+
+  const setupDataConn = (conn: DataConnection) => {
+    const id = conn.peer;
+    updatePeer(id, { dataConn: conn });
     conn.on('open', () => {
       setStatus('connected');
       conn.send({ type: 'meta', payload: selfMetaRef.current });
     });
     conn.on('data', (raw) => {
       const msg = raw as { type: string; payload: PresenceMeta };
-      if (msg.type === 'meta') updatePeer(peerId, { meta: msg.payload });
+      if (msg.type === 'meta') updatePeer(id, { meta: msg.payload });
     });
-    conn.on('close', () => removePeer(peerId));
-    conn.on('error', () => removePeer(peerId));
+    conn.on('close', () => removePeer(id));
+    conn.on('error', () => removePeer(id));
   };
 
   const setupMediaConn = (mc: MediaConnection) => {
-    const peerId = mc.peer;
-    updatePeer(peerId, {
-      mediaConn: mc,
-      pc: peersRef.current[peerId]?.pc ?? null,
-      dataConn: peersRef.current[peerId]?.dataConn ?? null,
-      meta: peersRef.current[peerId]?.meta ?? DEFAULT_META,
-      tracks: peersRef.current[peerId]?.tracks ?? {},
-    });
+    const id = mc.peer;
+    updatePeer(id, { mediaConn: mc });
 
+    // Poll for pc — PeerJS exposes it async
     const waitForPc = (attempts = 0) => {
       const pc: RTCPeerConnection | undefined =
         (mc as unknown as { _pc?: RTCPeerConnection })._pc ?? mc.peerConnection ?? undefined;
       if (!pc) {
-        if (attempts < 100) setTimeout(() => waitForPc(attempts + 1), 20);
+        if (attempts < 150) setTimeout(() => waitForPc(attempts + 1), 20);
         return;
       }
-
-      // Store the resolved pc so setLocalTrack can use it directly
-      updatePeer(peerId, { pc });
-
-      // Push any tracks we already have — don't wait for ICE
-      Object.entries(localTracksRef.current).forEach(([slot, track]) => {
-        const s = Number(slot) as TrackSlot;
-        // Guests only send mic; host sends everything
-        if (!isHostRef.current && s !== TRACK_SLOT.mic) return;
-        if (track) setSlotTrack(pc, s, track);
-      });
-
-      // Drain anything queued while pc was resolving
-      const queued = pendingTracksRef.current[peerId];
-      if (queued) {
-        Object.entries(queued).forEach(([slot, track]) =>
-          setSlotTrack(pc, Number(slot) as TrackSlot, track ?? null)
-        );
-        delete pendingTracksRef.current[peerId];
-      }
-
-      let stopAdapt: (() => void) | null = null;
-
-      const onIce = () => {
-        const state = pc.iceConnectionState;
-        if (state === 'connected' || state === 'completed') {
-          setStatus('connected');
-          // Push all applicable tracks on ICE connect
-          Object.entries(localTracksRef.current).forEach(([slot, track]) => {
-            const s = Number(slot) as TrackSlot;
-            if (!isHostRef.current && s !== TRACK_SLOT.mic) return;
-            if (track) setSlotTrack(pc, s, track);
-          });
-          if (isHostRef.current && !stopAdapt) stopAdapt = adaptBitrate(pc);
-        }
-        if (state === 'disconnected' || state === 'failed' || state === 'closed') {
-          stopAdapt?.();
-          stopAdapt = null;
-        }
-      };
-
-      pc.addEventListener('iceconnectionstatechange', onIce);
-      onIce(); // run once in case ICE already connected before we registered
-
-      pc.addEventListener('track', (event) => {
-        const slot = slotForReceiver(pc, event.receiver);
-        if (slot === -1) return;
-        console.log(`[track] slot=${slot} kind=${event.track.kind} label=${event.track.label}`);
-        updatePeer(peerId, {
-          tracks: { ...peersRef.current[peerId]?.tracks, [slot]: event.track },
-        });
-      });
-
-      mc.on('close', () => {
-        stopAdapt?.();
-        updatePeer(peerId, { tracks: {}, pc: null });
-      });
+      wirePc(id, pc);
+      mc.on('close', () => updatePeer(id, { tracks: {}, pc: null, mediaConn: null }));
     };
-
     waitForPc();
   };
 
   useEffect(() => {
     let destroyed = false;
 
-    const trySlot = (slot: number) => {
-      if (destroyed) return;
-      if (slot >= maxPeers) { setStatus('error'); return; }
-      const id = slotId(roomCode, slot);
-
-      if (peerRef.current) {
-        try { peerRef.current.destroy(); } catch {}
-        peerRef.current = null;
-      }
-
-      const peer = new Peer(id, PEER_CONFIG);
+    // Try to claim the host ID first; if taken, join as guest with random ID
+    const tryHost = () => {
+      const peer = new Peer(hostId(roomCode), PEER_CONFIG);
       peerRef.current = peer;
 
       peer.on('open', () => {
         if (destroyed) { peer.destroy(); return; }
-        const host = slot === 0;
-        isHostRef.current = host;
-        setIsHost(host);
-        console.log(`[peer] opened as ${host ? 'HOST' : 'GUEST'} id=${id}`);
-
-        if (!host) {
-          const conn = peer.connect(slotId(roomCode, 0), { reliable: true });
-          setupDataConn(conn);
-          const mc = peer.call(slotId(roomCode, 0), createPlaceholderStream());
-          if (mc) setupMediaConn(mc);
-        } else {
-          setStatus('connected');
-        }
+        isHostRef.current = true;
+        setIsHost(true);
+        setStatus('connected');
       });
 
       peer.on('error', (err) => {
-        const type = (err as { type?: string }).type;
-        if (type === 'unavailable-id') {
+        if ((err as { type?: string }).type === 'unavailable-id') {
           peer.destroy();
-          peerRef.current = null;
-          setTimeout(() => trySlot(slot + 1), 300);
+          joinAsGuest();
         } else {
-          console.warn('[peer] error', err);
           setStatus('error');
         }
       });
 
-      peer.on('connection', (conn) => setupDataConn(conn));
+      // Host receives connections from guests
+      peer.on('connection', (conn) => {
+        setupDataConn(conn);
+        // Host calls the guest back so both sides have a media connection
+        conn.on('open', () => {
+          if (destroyed) return;
+          const mc = peer.call(conn.peer, createPlaceholderStream());
+          if (mc) setupMediaConn(mc);
+        });
+      });
 
       peer.on('call', (mc) => {
-        console.log('[host] incoming call from', mc.peer);
         mc.answer(createPlaceholderStream());
         setupMediaConn(mc);
       });
     };
 
-    trySlot(0);
+    const joinAsGuest = () => {
+      // Random ID so unlimited guests can join
+      const peer = new Peer(PEER_CONFIG);
+      peerRef.current = peer;
 
-    const releaseId = () => {
+      peer.on('open', () => {
+        if (destroyed) { peer.destroy(); return; }
+        isHostRef.current = false;
+        setIsHost(false);
+
+        // Connect to host
+        const dataConn = peer.connect(hostId(roomCode), { reliable: true });
+        setupDataConn(dataConn);
+
+        // Call host with placeholder so host can answer and send tracks back
+        const mc = peer.call(hostId(roomCode), createPlaceholderStream());
+        if (mc) setupMediaConn(mc);
+      });
+
+      peer.on('error', () => setStatus('error'));
+
+      // Accept calls from host (host calls back after receiving our connection)
+      peer.on('call', (mc) => {
+        mc.answer(createPlaceholderStream());
+        setupMediaConn(mc);
+      });
+    };
+
+    tryHost();
+
+    const cleanup = () => {
       destroyed = true;
       try { peerRef.current?.destroy(); } catch {}
       peerRef.current = null;
     };
-    window.addEventListener('beforeunload', releaseId);
-    window.addEventListener('pagehide', releaseId);
+    window.addEventListener('beforeunload', cleanup);
+    window.addEventListener('pagehide', cleanup);
 
     return () => {
-      releaseId();
-      window.removeEventListener('beforeunload', releaseId);
-      window.removeEventListener('pagehide', releaseId);
-      Object.values(peersRef.current).forEach(p => { p.dataConn?.close(); p.mediaConn?.close(); });
+      cleanup();
+      window.removeEventListener('beforeunload', cleanup);
+      window.removeEventListener('pagehide', cleanup);
+      Object.values(peersRef.current).forEach(p => {
+        p.dataConn?.close();
+        p.mediaConn?.close();
+      });
       Object.values(localTracksRef.current).forEach(t => t?.stop());
       localTracksRef.current = {
         [TRACK_SLOT.screenVideo]: null,
@@ -351,9 +320,10 @@ export function useWatchRoom(roomCode: string) {
         [TRACK_SLOT.mic]: null,
       };
       peersRef.current = {};
-      pendingTracksRef.current = {};
+      pendingRef.current = {};
       setPeers({});
       setLocalScreen(null);
+      setLocalMicStream(null);
       setSelfMeta(DEFAULT_META);
       selfMetaRef.current = DEFAULT_META;
       isHostRef.current = false;
@@ -364,21 +334,17 @@ export function useWatchRoom(roomCode: string) {
 
   const peerList = Object.values(peers);
 
-  // Use meta as the source of truth for mic and screen audio.
-  // Remote tracks are always labelled 'remote audio' by Chrome — isPlaceholderTrack
-  // cannot distinguish them from real tracks. meta.micOn / meta.sharing is reliable.
   const sharingPeer = peerList.find(p => p.meta.sharing);
-  const screenVideoTrack = sharingPeer?.tracks[TRACK_SLOT.screenVideo] ?? null;
 
-  const partnerScreen = useMemo(
-    () => screenVideoTrack ? new MediaStream([screenVideoTrack]) : null,
-    [screenVideoTrack]
-  );
+  const partnerScreen = useMemo(() => {
+    const t = sharingPeer?.tracks[TRACK_SLOT.screenVideo];
+    return t ? new MediaStream([t]) : null;
+  }, [sharingPeer?.tracks[TRACK_SLOT.screenVideo]]);
 
   const partnerScreenAudio = useMemo(() => {
     const t = sharingPeer?.tracks[TRACK_SLOT.screenAudio];
     return t ? new MediaStream([t]) : null;
-  }, [peers]);
+  }, [sharingPeer?.tracks[TRACK_SLOT.screenAudio]]);
 
   const micStreams = useMemo(() =>
     peerList
@@ -392,7 +358,7 @@ export function useWatchRoom(roomCode: string) {
     isHost,
     partnerOnline: peerList.length > 0,
     partnerCount: peerList.length,
-    partnerSharing: peerList.some(p => p.meta.sharing),
+    partnerSharing: !!sharingPeer,
     partnerScreen,
     partnerScreenAudio,
     micStreams,
