@@ -6,6 +6,7 @@ import { shatter } from '@/lib/shatter';
 interface LandingScreenProps {
   onEnter: (roomCode: string, name: string, limit?: number) => void;
   errorMessage?: string | null;
+  prefilledCode?: string;
 }
 
 function validateName(raw: string): string | null {
@@ -15,13 +16,15 @@ function validateName(raw: string): string | null {
   return null;
 }
 
-export default function LandingScreen({ onEnter, errorMessage }: LandingScreenProps) {
+export default function LandingScreen({ onEnter, errorMessage, prefilledCode }: LandingScreenProps) {
   const [name, setName] = useState(getSavedName() ?? '');
   const [nameError, setNameError] = useState<string | null>(null);
-  const [joinCode, setJoinCode] = useState('');
+  const [joinCode, setJoinCode] = useState(prefilledCode ?? '');
   const [joinError, setJoinError] = useState<string | null>(null);
   const [limit, setLimit] = useState(8);
-  const [mode, setMode] = useState<'name' | 'idle' | 'join'>(getSavedName() ? 'idle' : 'name');
+  const [mode, setMode] = useState<'name' | 'idle' | 'join'>(
+    prefilledCode ? (getSavedName() ? 'join' : 'name') : (getSavedName() ? 'idle' : 'name')
+  );
   const cardRef = useRef<HTMLDivElement>(null);
 
   const triggerShatter = (action: () => void) => {
@@ -37,7 +40,7 @@ export default function LandingScreen({ onEnter, errorMessage }: LandingScreenPr
     const err = validateName(name);
     if (err) { setNameError(err); return; }
     saveDisplayName(name.trim());
-    triggerShatter(() => setMode('idle'));
+    triggerShatter(() => setMode(prefilledCode ? 'join' : 'idle'));
   };
 
   const handleCreate = () => {

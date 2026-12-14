@@ -12,8 +12,11 @@ function readRoomFromUrl(): string | null {
 interface RoomEntry { code: string; name: string; limit: number; }
 
 export default function App() {
+  const urlCode = readRoomFromUrl();
+  const savedName = (() => { try { return sessionStorage.getItem('us_display_name'); } catch { return null; } })();
+
   const [room, setRoom] = useState<RoomEntry | null>(() => {
-    // On hard load from URL we don't auto-enter — user must type name first
+    if (urlCode && savedName) return { code: urlCode, name: savedName, limit: 8 };
     return null;
   });
   const [landingError, setLandingError] = useState<string | null>(null);
@@ -64,5 +67,5 @@ export default function App() {
     );
   }
 
-  return <LandingScreen onEnter={enterRoom} errorMessage={landingError} />;
+  return <LandingScreen onEnter={enterRoom} errorMessage={landingError} prefilledCode={urlCode ?? undefined} />;
 }
