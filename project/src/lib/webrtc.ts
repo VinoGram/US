@@ -10,18 +10,37 @@ export type TrackSlot = (typeof TRACK_SLOT)[keyof typeof TRACK_SLOT];
 export const SLOT_KINDS = ['video', 'audio', 'audio', 'video'] as const;
 
 export const ICE_SERVERS: RTCIceServer[] = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
+  // On a local network, WebRTC uses link-local candidates directly.
+  // We keep one LAN STUN fallback using the signaling server itself.
+  { urls: `stun:${window.location.hostname}:3478` },
 ];
 
-export const PEER_CONFIG = {
-  host: '0.peerjs.com',
-  port: 443,
-  path: '/',
-  secure: true,
-  pingInterval: 5000,
-  config: { iceServers: ICE_SERVERS },
-};
+// Detect whether we're running against the local server or the cloud.
+// Local: any non-HTTPS origin, or explicitly localhost / LAN IP.
+const isLocal =
+  window.location.protocol !== 'https:' ||
+  window.location.hostname === 'localhost' ||
+  /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(window.location.hostname);
+
+export const PEER_CONFIG = isLocal
+  ? {
+      // Point at our own server.js PeerJS endpoint
+      host: window.location.hostname,
+      port: Number(window.location.port) || 9000,
+      path: '/peerjs',
+      secure: false,
+      pingInterval: 5000,
+      config: { iceServers: [] }, // LAN — no STUN needed
+    }
+  : {
+      // Fallback: public PeerJS cloud for internet use
+      host: '0.peerjs.com',
+      port: 443,
+      path: '/',
+      secure: true,
+      pingInterval: 5000,
+      config: { iceServers: ICE_SERVERS },
+    };
 
 export function isIOS(): boolean {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) ||

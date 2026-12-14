@@ -49,6 +49,10 @@ export default defineConfig({
       },
     }),
   ],
+  server: {
+    host: '0.0.0.0', // expose on all network interfaces
+    port: 5173,
+  },
   base: './',
   resolve: {
     alias: {

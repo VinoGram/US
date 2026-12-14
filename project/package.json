@@ -8,7 +8,8 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json"
+    "typecheck": "tsc --noEmit -p tsconfig.app.json",
+    "local": "npm run build && node server.js"
   },
   "dependencies": {
     "@chakra-ui/react": "^2.10.4",
@@ -16,9 +17,11 @@
     "@emotion/styled": "^11.13.0",
     "@supabase/supabase-js": "^2.57.4",
     "@vercel/analytics": "^2.0.1",
+    "express": "^5.3.0",
     "framer-motion": "^11.3.31",
     "gsap": "^3.15.1",
     "lucide-react": "^0.446.0",
+    "peer": "^1.0.2",
     "peerjs": "^1.5.5",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
