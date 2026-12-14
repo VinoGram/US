@@ -216,32 +216,37 @@ export function useWatchRoom(
 
   const startShare = async () => {
     if (!navigator.mediaDevices?.getDisplayMedia) {
-      setMediaError("Screen sharing isn't supported in this browser.");
+      setMediaError('Screen sharing only works on a computer.');
       return;
     }
-    setMediaError(null);
+    // getDisplayMedia MUST be the first thing called — no awaits or state updates before it
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getDisplayMedia(getScreenConstraints());
     } catch (e) {
-      if (e instanceof DOMException && e.name === 'NotAllowedError') return;
-      try { stream = await navigator.mediaDevices.getDisplayMedia({ video: true }); }
-      catch (e2) {
-        if (e2 instanceof DOMException && e2.name === 'NotAllowedError') return;
-        setMediaError('Could not start screen sharing.');
-        return;
+      const err = e as DOMException;
+      console.error('[share] getDisplayMedia failed:', err.name, err.message);
+      if (err.name === 'NotAllowedError') {
+        setMediaError('Permission denied. Click Share screen and allow access.');
+      } else {
+        setMediaError(`Could not share screen: ${err.message || err.name}`);
       }
+      return;
     }
+    setMediaError(null);
     const [video] = stream.getVideoTracks();
     const [audio] = stream.getAudioTracks();
+    console.log('[share] got stream — video tracks:', stream.getVideoTracks().length, 'audio tracks:', stream.getAudioTracks().length);
     if (!video) { stream.getTracks().forEach(t => t.stop()); return; }
     localTracksRef.current[TRACK_SLOT.screenVideo]?.stop();
     localTracksRef.current[TRACK_SLOT.screenAudio]?.stop();
     setLocalTrack(TRACK_SLOT.screenVideo, video);
     setLocalTrack(TRACK_SLOT.screenAudio, audio ?? null);
+    console.log('[share] pushed to peers:', Object.keys(peersRef.current).length, 'peers');
     video.addEventListener('ended', stopShare);
     setLocalScreen(new MediaStream([video]));
     broadcastMeta({ sharing: true });
+    console.log('[share] broadcastMeta sharing=true sent');
   };
 
   const toggleCamera = async () => {
@@ -341,6 +346,7 @@ export function useWatchRoom(
     });
     pc.addEventListener('track', (event) => {
       const slot = slotForReceiver(pc, event.receiver);
+      console.log('[track] received track kind:', event.track.kind, 'slot:', slot, 'from peer:', peerId);
       if (slot === -1) return;
       updatePeer(peerId, { tracks: { ...peersRef.current[peerId]?.tracks, [slot]: event.track } });
     });

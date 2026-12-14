@@ -86,6 +86,19 @@ function CameraThumb({ stream }: { stream: MediaStream }) {
   return <video ref={ref} autoPlay playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover' }} />;
 }
 
+function ScreenVideo({ stream, muted = false }: { stream: MediaStream | null; muted?: boolean }) {
+  const ref = (el: HTMLVideoElement | null) => {
+    if (!el || !stream) return;
+    if (el.srcObject !== stream) {
+      el.srcObject = stream;
+      el.play().catch(e => console.warn('[screen-video] play failed:', e));
+      console.log('[screen-video] attached stream, tracks:', stream.getTracks().length);
+    }
+  };
+  if (!stream) return null;
+  return <video ref={ref} autoPlay playsInline muted={muted} style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#000', borderRadius: 12 }} />;
+}
+
 // ── Icons ──────────────────────────────────────────────────────────────────
 
 function MicOffIcon({ size = 16 }: { size?: number }) {
@@ -363,6 +376,20 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
             <span>⚠ {room.mediaError}</span>
           </div>
         )}
+
+        {/* Screen share view — shown to guests when host is sharing */}
+        {!isHost && room.partnerSharing && (
+          <div style={s.screenWrap}>
+            <ScreenVideo stream={room.partnerScreen} />
+          </div>
+        )}
+
+        {/* Host self-preview while sharing */}
+        {isHost && room.isSharing && room.localScreen && (
+          <div style={{ ...s.screenWrap, opacity: 0.7 }}>
+            <ScreenVideo stream={room.localScreen} muted />
+          </div>
+        )}
       </main>
 
       {/* ── Floating bottom bar ── */}
@@ -375,7 +402,10 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
               color: room.isSharing ? '#f87171' : 'rgba(255,255,240,0.8)',
               border: room.isSharing ? '2px solid #f87171' : '2px solid rgba(243,221,216,0.2)',
             }}
-            onClick={room.isSharing ? room.stopShare : room.startShare}
+            onClick={() => {
+              console.log('[share-btn] clicked, isSharing:', room.isSharing, 'getDisplayMedia:', typeof navigator.mediaDevices?.getDisplayMedia);
+              room.isSharing ? room.stopShare() : room.startShare();
+            }}
             aria-label={room.isSharing ? 'Stop sharing' : 'Share screen'}
           >
             {room.isSharing ? <MonitorOffIcon size={22} /> : <MonitorIcon size={22} />}
@@ -567,6 +597,11 @@ const s: Record<string, React.CSSProperties> = {
     width: 40, height: 40, borderRadius: '50%',
     border: '3px solid rgba(243,221,216,0.15)', borderTopColor: 'var(--cherry)',
     animation: 'spin 0.9s linear infinite',
+  },
+  screenWrap: {
+    width: '100%', maxWidth: 800, aspectRatio: '16/9',
+    background: '#000', borderRadius: 12, overflow: 'hidden',
+    boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
   },
   errorBanner: {
     background: 'rgba(155,17,30,0.25)', border: '1px solid rgba(155,17,30,0.5)',

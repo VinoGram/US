@@ -24,9 +24,9 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Cache the app shell and static assets
         globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
-        // Don't cache PeerJS signaling or external API calls
+        skipWaiting: true,
+        clientsClaim: true,
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/^\/api/],
         runtimeCaching: [
