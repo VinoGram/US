@@ -354,7 +354,7 @@ function SecondaryBtn({
 export default function RoomScreen({ roomCode, displayName, sessionId, initialLimit = 8, isCreator = false, onLeave, onError }: RoomScreenProps) {
   const room = useWatchRoom(roomCode, displayName, sessionId, initialLimit);
   const connected = room.status === 'connected';
-  const isHost = isCreator || room.isHost || room.participants.some(p => p.sessionId === sessionId && p.isHost);
+  const isHost = isCreator || room.isHost;
 
   const [winW, setWinW] = useState(window.innerWidth);
   const [fullscreen, setFullscreen] = useState(false);

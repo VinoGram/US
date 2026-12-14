@@ -521,6 +521,8 @@ export function useWatchRoom(
       peer.on('error', (err) => {
         if ((err as { type?: string }).type === 'unavailable-id') {
           peer.destroy();
+          isHostRef.current = false;
+          setIsHost(false);
           joinAsGuest();
         } else {
           setStatus('error');
