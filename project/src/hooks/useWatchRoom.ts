@@ -100,6 +100,9 @@ export function useWatchRoom(
     const prev = peersRef.current[id] ?? { dataConn: null, mediaConn: null, pc: null, meta: DEFAULT_META, tracks: {} };
     peersRef.current = { ...peersRef.current, [id]: { ...prev, ...patch } };
     setPeers({ ...peersRef.current });
+    // Expose PCs for on-screen debug panel
+    (window as unknown as Record<string, unknown>).__debugPcs =
+      Object.values(peersRef.current).map(p => p.pc).filter(Boolean);
   };
 
   const removePeer = (id: string) => {

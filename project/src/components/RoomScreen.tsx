@@ -86,31 +86,53 @@ function CameraThumb({ stream }: { stream: MediaStream }) {
   return <video ref={ref} autoPlay playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover' }} />;
 }
 
-// ── Screen video with S5/S6 logs ───────────────────────────────────────────
+// ── Screen video with on-screen debug + muted-start autoplay ─────────────
 
-function ScreenVideo({ stream, muted = false, label = '' }: { stream: MediaStream | null; muted?: boolean; label?: string }) {
+function ScreenVideo({ stream, forceMuted = false, label = '' }: { stream: MediaStream | null; forceMuted?: boolean; label?: string }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [needsTap, setNeedsTap] = useState(false);
+  const [muted, setMuted] = useState(true); // always start muted for autoplay
+  const [playErr, setPlayErr] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [iceState, setIceState] = useState<string>('');
+
+  // Expose ICE state for debug
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const pcs = (window as unknown as Record<string, unknown>).__debugPcs as RTCPeerConnection[] | undefined;
+      if (pcs?.length) setIceState(pcs.map(p => p.iceConnectionState).join(', '));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     const el = videoRef.current;
     if (!el || !stream) return;
-    console.log(`[S5][${label}] attaching stream — tracks:`, stream.getTracks().map(t => `${t.kind}(${t.readyState})`));
+    console.log(`[S5][${label}] attaching — tracks:`, stream.getTracks().map(t => `${t.kind}(${t.readyState})`));
     el.srcObject = stream;
+    el.muted = true;
+    setMuted(true);
+    setPlayErr(null);
+    setPlaying(false);
     el.play().then(() => {
-      setNeedsTap(false);
-      console.log(`[S6][${label}] video playing — videoWidth:`, el.videoWidth, 'videoHeight:', el.videoHeight);
+      setPlaying(true);
+      console.log(`[S6][${label}] playing — ${el.videoWidth}x${el.videoHeight}`);
     }).catch(e => {
-      console.warn(`[S5][${label}] autoplay blocked:`, e);
-      setNeedsTap(true);
+      const msg = (e as Error).message || String(e);
+      setPlayErr(msg);
+      console.warn(`[S5][${label}] play failed:`, msg);
     });
   }, [stream]);
 
   const handleTap = () => {
     const el = videoRef.current;
     if (!el) return;
-    el.play().then(() => setNeedsTap(false)).catch(() => {});
+    el.muted = false;
+    setMuted(false);
+    el.play().then(() => { setPlaying(true); setPlayErr(null); }).catch(e => setPlayErr((e as Error).message));
   };
+
+  const tracks = stream?.getTracks() ?? [];
+  const streamArrived = tracks.length > 0;
 
   if (!stream) return null;
   return (
@@ -119,20 +141,51 @@ function ScreenVideo({ stream, muted = false, label = '' }: { stream: MediaStrea
         ref={videoRef}
         autoPlay
         playsInline
-        muted={muted}
+        muted={forceMuted || muted}
         style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#000', display: 'block' }}
       />
-      {needsTap && (
+
+      {/* On-screen debug panel */}
+      <div style={{
+        position: 'absolute', top: 6, left: 6, background: 'rgba(0,0,0,0.7)',
+        color: '#0f0', fontSize: 10, padding: '4px 8px', borderRadius: 6,
+        fontFamily: 'monospace', lineHeight: 1.6, pointerEvents: 'none', zIndex: 5,
+        maxWidth: 'calc(100% - 12px)',
+      }}>
+        <div>stream: {streamArrived ? `✓ ${tracks.map(t => `${t.kind}(${t.readyState})`).join(' ')}` : '✗ none'}</div>
+        <div>playing: {playing ? '✓' : '✗'} | muted: {muted ? 'yes' : 'no'}</div>
+        {playErr && <div style={{ color: '#f87' }}>err: {playErr}</div>}
+        {iceState && <div>ice: {iceState}</div>}
+      </div>
+
+      {/* Tap to watch with sound */}
+      {!forceMuted && muted && playing && (
+        <button
+          onClick={handleTap}
+          style={{
+            position: 'absolute', bottom: 48, left: '50%', transform: 'translateX(-50%)',
+            background: 'rgba(155,17,30,0.9)', border: '1px solid var(--cherry)',
+            color: 'var(--ivory)', borderRadius: 20, padding: '8px 20px',
+            fontSize: 13, fontWeight: 600, cursor: 'pointer', zIndex: 6,
+          }}
+        >
+          🔊 Tap to watch with sound
+        </button>
+      )}
+
+      {/* Autoplay fully blocked */}
+      {playErr && (
         <div
           onClick={handleTap}
           style={{
             position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column',
             alignItems: 'center', justifyContent: 'center', gap: 12,
-            background: 'rgba(10,0,5,0.85)', cursor: 'pointer',
+            background: 'rgba(10,0,5,0.88)', cursor: 'pointer',
           }}
         >
-          <div style={{ fontSize: 40 }}>▶</div>
-          <span style={{ fontSize: 14, color: 'rgba(255,255,240,0.7)' }}>Tap to play</span>
+          <div style={{ fontSize: 36 }}>▶️</div>
+          <span style={{ fontSize: 14, color: 'rgba(255,255,240,0.8)' }}>Tap to play</span>
+          <span style={{ fontSize: 11, color: '#f87', maxWidth: 240, textAlign: 'center' }}>{playErr}</span>
         </div>
       )}
     </div>
@@ -409,7 +462,18 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
         {/* Video panel — right on desktop, top on mobile */}
         {showVideoPanel && (
           <div style={{ ...s.videoPanel, order: isMobile ? 0 : 1, padding: isMobile ? '0' : '8px' }}>
-            <div ref={videoWrapRef} style={{ ...s.videoWrap, ...(fullscreen ? s.videoWrapFull : {}), borderRadius: isMobile ? 10 : 14 }}>
+            <div
+              ref={videoWrapRef}
+              style={{
+                ...s.videoWrap,
+                ...(fullscreen ? s.videoWrapFull : {}),
+                borderRadius: isMobile ? 0 : 14,
+                // On mobile, aspectRatio alone collapses if parent has no height.
+                // Use a fixed vw-based height instead.
+                height: isMobile ? `${Math.round(winW * 9 / 16)}px` : undefined,
+                aspectRatio: isMobile ? undefined : '16/9',
+              }}
+            >
               {!isSharing && (
                 <div style={s.videoPlaceholder}>
                   <MonitorIcon size={36} />
@@ -419,7 +483,7 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
                 </div>
               )}
               {!isHost && room.partnerSharing && <ScreenVideo stream={viewerStream} label="guest" />}
-              {isHost && room.isSharing && hostPreviewStream && <ScreenVideo stream={hostPreviewStream} muted label="host-preview" />}
+              {isHost && room.isSharing && hostPreviewStream && <ScreenVideo stream={hostPreviewStream} forceMuted label="host-preview" />}
               {isSharing && (
                 <button style={s.fsBtn} onClick={fullscreen ? exitFullscreen : enterFullscreen} aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}>
                   {fullscreen ? <ShrinkIcon size={15} /> : <ExpandIcon size={15} />}
@@ -523,7 +587,7 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
       </main>
 
       <div style={s.floatBar} role="toolbar" aria-label="Controls">
-        {isHost && (
+        {isHost && !isMobile && (
           <button
             style={{
               ...s.primaryBtn,
@@ -538,8 +602,13 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
             aria-label={room.isSharing ? 'Stop sharing' : 'Share screen'}
           >
             {room.isSharing ? <MonitorOffIcon size={20} /> : <MonitorIcon size={20} />}
-            {!isMobile && <span style={s.btnLabel}>{room.isSharing ? 'Stop' : 'Share'}</span>}
+            <span style={s.btnLabel}>{room.isSharing ? 'Stop' : 'Share'}</span>
           </button>
+        )}
+        {isHost && isMobile && (
+          <div style={{ fontSize: 11, color: 'rgba(255,255,240,0.4)', padding: '0 4px', maxWidth: 140, textAlign: 'center', lineHeight: 1.4 }}>
+            Screen sharing only works on a computer
+          </div>
         )}
 
         <SecondaryBtn onClick={room.toggleCamera} active={room.cameraOn} disabled={!connected}

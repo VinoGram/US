@@ -9,10 +9,19 @@ export type TrackSlot = (typeof TRACK_SLOT)[keyof typeof TRACK_SLOT];
 
 export const SLOT_KINDS = ['video', 'audio', 'audio', 'video'] as const;
 
+// TURN credentials from env — required for mobile data (symmetric NAT)
+const TURN_URL = import.meta.env.VITE_TURN_URL as string | undefined;
+const TURN_USER = import.meta.env.VITE_TURN_USER as string | undefined;
+const TURN_PASS = import.meta.env.VITE_TURN_PASS as string | undefined;
+
+const turnServers: RTCIceServer[] = TURN_URL
+  ? [{ urls: TURN_URL, username: TURN_USER, credential: TURN_PASS }]
+  : [];
+
 export const ICE_SERVERS: RTCIceServer[] = [
-  // On a local network, WebRTC uses link-local candidates directly.
-  // We keep one LAN STUN fallback using the signaling server itself.
-  { urls: `stun:${window.location.hostname}:3478` },
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  ...turnServers,
 ];
 
 // Detect whether we're running against the local server or the cloud.
