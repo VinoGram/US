@@ -372,8 +372,10 @@ export function useWatchRoom(
 
     conn.on('open', () => {
       setStatus('connected');
-      // Send our identity to the host
-      conn.send({ type: 'hello', payload: { sessionId, name: displayName } });
+      // Guests send hello to identify themselves; host never sends hello
+      if (!isHostRef.current) {
+        conn.send({ type: 'hello', payload: { sessionId, name: displayName } });
+      }
       conn.send({ type: 'meta', payload: selfMetaRef.current });
     });
 
@@ -487,86 +489,77 @@ export function useWatchRoom(
 
       peer.on('connection', (conn) => {
         const guestPeerId = conn.peer;
-
-        conn.on('open', () => {
-          if (destroyed) return;
-          // We wait for the 'hello' message to get sessionId + name
-          // handled inside setupDataConn's data handler below
-        });
-
-        // We need to intercept 'hello' before setupDataConn swallows it,
-        // so we attach a one-time data listener here for the join handshake.
         let welcomed = false;
+
         conn.on('data', (raw) => {
-          if (welcomed) return;
           const msg = raw as { type: string; payload: unknown };
-          if (msg.type !== 'hello') return;
-          welcomed = true;
 
-          const { sessionId: guestSid, name: guestName } =
-            msg.payload as { sessionId: string; name: string };
+          // Only process the first 'hello' message here; all others go to setupDataConn
+          if (!welcomed) {
+            if (msg.type !== 'hello') return; // wait for hello before anything else
+            welcomed = true;
 
-          const isReconnect = registryRef.current.has(guestSid);
-          const currentCount = 1 + registryRef.current.size;
+            const { sessionId: guestSid, name: guestName } =
+              msg.payload as { sessionId: string; name: string };
 
-          // Check name uniqueness (case-insensitive), skip for reconnects
-          if (!isReconnect) {
-            const nameLower = guestName.toLowerCase();
-            const hostNameLower = displayName.toLowerCase();
-            const taken =
-              nameLower === hostNameLower ||
-              [...registryRef.current.values()].some(e => e.name.toLowerCase() === nameLower);
-            if (taken) {
-              conn.send({ type: 'rejected', payload: { reason: 'name-taken' } });
-              setTimeout(() => conn.close(), 500);
-              return;
+            const isReconnect = registryRef.current.has(guestSid);
+            const currentCount = 1 + registryRef.current.size;
+
+            if (!isReconnect) {
+              const nameLower = guestName.toLowerCase();
+              const taken =
+                nameLower === displayName.toLowerCase() ||
+                [...registryRef.current.values()].some(e => e.name.toLowerCase() === nameLower);
+              if (taken) {
+                conn.send({ type: 'rejected', payload: { reason: 'name-taken' } });
+                setTimeout(() => conn.close(), 500);
+                return;
+              }
+              if (currentCount >= roomLimitRef.current) {
+                conn.send({ type: 'rejected', payload: { reason: 'full' } });
+                setTimeout(() => conn.close(), 500);
+                return;
+              }
             }
 
-            // Enforce limit
-            if (currentCount >= roomLimitRef.current) {
-              conn.send({ type: 'rejected', payload: { reason: 'full' } });
-              setTimeout(() => conn.close(), 500);
-              return;
+            if (isReconnect) {
+              const entry = registryRef.current.get(guestSid)!;
+              if (entry.graceTimer) { clearTimeout(entry.graceTimer); entry.graceTimer = null; }
+              entry.peerId = guestPeerId;
+              entry.dataConn = conn;
+            } else {
+              const order = ++joinOrderRef.current;
+              registryRef.current.set(guestSid, {
+                name: guestName, joinOrder: order, sessionId: guestSid,
+                peerId: guestPeerId, dataConn: conn, graceTimer: null,
+              });
+              const count = 1 + registryRef.current.size;
+              pushToast(`${guestName} joined, ${count} in the room`);
             }
-          }
 
-          if (isReconnect) {
-            const entry = registryRef.current.get(guestSid)!;
-            // Cancel grace timer
-            if (entry.graceTimer) { clearTimeout(entry.graceTimer); entry.graceTimer = null; }
-            entry.peerId = guestPeerId;
-            entry.dataConn = conn;
-          } else {
-            const order = ++joinOrderRef.current;
-            registryRef.current.set(guestSid, {
-              name: guestName, joinOrder: order, sessionId: guestSid,
-              peerId: guestPeerId, dataConn: conn, graceTimer: null,
+            // Now safe to wire up the full data connection
+            setupDataConn(conn);
+
+            // Send existing peer IDs for mesh
+            const existingGuests = [...registryRef.current.entries()]
+              .filter(([sid]) => sid !== guestSid)
+              .map(([, e]) => e.peerId);
+            if (existingGuests.length > 0) conn.send({ type: 'peers', payload: existingGuests });
+
+            // Notify existing guests of newcomer
+            registryRef.current.forEach((entry, sid) => {
+              if (sid !== guestSid && entry.dataConn?.open) {
+                entry.dataConn.send({ type: 'joined', payload: guestPeerId });
+              }
             });
-            const count = 1 + registryRef.current.size;
-            pushToast(`${guestName} joined, ${count} in the room`);
+
+            broadcastRoomState();
+
+            // Call guest back for media
+            const mc = peer.call(guestPeerId, createPlaceholderStream());
+            if (mc) setupMediaConn(mc);
           }
-
-          // Send existing peer IDs for mesh
-          const existingGuests = [...registryRef.current.entries()]
-            .filter(([sid]) => sid !== guestSid)
-            .map(([, e]) => e.peerId);
-          if (existingGuests.length > 0) conn.send({ type: 'peers', payload: existingGuests });
-
-          // Notify existing guests of newcomer
-          registryRef.current.forEach((entry, sid) => {
-            if (sid !== guestSid && entry.dataConn?.open) {
-              entry.dataConn.send({ type: 'joined', payload: guestPeerId });
-            }
-          });
-
-          broadcastRoomState();
-
-          // Call guest back for media
-          const mc = peer.call(guestPeerId, createPlaceholderStream());
-          if (mc) setupMediaConn(mc);
         });
-
-        setupDataConn(conn);
       });
 
       peer.on('call', (mc) => {

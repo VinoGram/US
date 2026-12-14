@@ -50,10 +50,10 @@ export default defineConfig({
     }),
   ],
   server: {
-    host: '0.0.0.0', // expose on all network interfaces
+    host: '0.0.0.0',
     port: 5173,
   },
-  base: './',
+  base: '/',
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
