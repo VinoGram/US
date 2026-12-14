@@ -1,6 +1,5 @@
-import { useState } from 'react';
 import { Box, Flex, HStack, Icon, Text, Button } from '@chakra-ui/react';
-import { LogOut, TriangleAlert, Mic, MicOff, Volume2 } from 'lucide-react';
+import { LogOut, TriangleAlert, Mic, MicOff, Users } from 'lucide-react';
 import ControlBar from '@/components/ControlBar';
 import { StreamAudio, MicMonitor } from '@/components/MediaStreamElement';
 import ScreenStage from '@/components/ScreenStage';
@@ -14,13 +13,13 @@ interface RoomScreenProps {
 export default function RoomScreen({ roomCode, onLeave }: RoomScreenProps) {
   const room = useWatchRoom(roomCode);
   const connected = room.status === 'connected';
-  const [voicesUnmuted, setVoicesUnmuted] = useState(false);
+  // total people = self + partners
+  const peopleCount = room.partnerCount + 1;
 
   let statusLabel: string;
   if (room.status === 'error') statusLabel = 'Disconnected';
   else if (room.status === 'connecting') statusLabel = 'Connecting...';
-  else if (room.partnerOnline) statusLabel = 'Partner connected';
-  else statusLabel = 'Waiting for partner';
+  else statusLabel = `${peopleCount} ${peopleCount === 1 ? 'person' : 'people'} here`;
 
   const dotColor =
     room.status === 'error' ? 'red.400' :
@@ -72,17 +71,18 @@ export default function RoomScreen({ roomCode, onLeave }: RoomScreenProps) {
             />
             <Text>{statusLabel}</Text>
           </HStack>
-          {room.micStreams.length > 0 && !voicesUnmuted && (
-            <Button
-              size="sm"
-              leftIcon={<Icon as={Volume2} boxSize={4} />}
-              colorScheme="yellow"
-              borderRadius="full"
-              onClick={() => setVoicesUnmuted(true)}
-            >
-              Unmute voices
-            </Button>
-          )}
+          <HStack
+            spacing={1.5}
+            borderRadius="full"
+            bg="whiteAlpha.100"
+            px={3}
+            py={1.5}
+            fontSize="xs"
+            color="whiteAlpha.700"
+          >
+            <Icon as={Users} boxSize={3.5} />
+            <Text>{peopleCount}</Text>
+          </HStack>
           <Button
             variant="ghost"
             size="sm"
@@ -111,17 +111,21 @@ export default function RoomScreen({ roomCode, onLeave }: RoomScreenProps) {
           localScreen={room.localScreen}
         />
 
-        <ControlBar
-          disabled={!connected}
-          isSharing={room.isSharing}
-          partnerSharing={room.partnerSharing}
-          micOn={room.micOn}
-          onToggleShare={room.isSharing ? room.stopShare : room.startShare}
-          onToggleMic={room.toggleMic}
-        />
+        {room.isHost ? (
+          <ControlBar
+            disabled={!connected}
+            isSharing={room.isSharing}
+            partnerSharing={room.partnerSharing}
+            micOn={room.micOn}
+            onToggleShare={room.isSharing ? room.stopShare : room.startShare}
+            onToggleMic={room.toggleMic}
+          />
+        ) : (
+          <MicBar disabled={!connected} micOn={room.micOn} onToggleMic={room.toggleMic} />
+        )}
       </Flex>
 
-      {voicesUnmuted && room.micStreams.map((s, i) => <StreamAudio key={i} stream={s} />)}
+      {room.micStreams.map((s, i) => <StreamAudio key={i} stream={s} />)}
       <MicMonitor stream={room.localMicStream} />
     </Flex>
   );

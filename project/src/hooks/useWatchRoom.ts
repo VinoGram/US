@@ -77,13 +77,12 @@ export function useWatchRoom(roomCode: string) {
   // Push a track to all connected peers; queue it if pc isn't resolved yet
   const setLocalTrack = (slot: TrackSlot, track: MediaStreamTrack | null) => {
     localTracksRef.current[slot] = track;
-    if (!isHostRef.current && slot !== TRACK_SLOT.mic) return;
+    // Everyone sends their mic; only host sends screen tracks
+    if (slot !== TRACK_SLOT.mic && !isHostRef.current) return;
     Object.entries(peersRef.current).forEach(([peerId, p]) => {
       if (p.pc) {
-        console.log('[host] pushing slot', slot, track ? 'live' : 'null', 'to', peerId);
         setSlotTrack(p.pc, slot, track);
       } else {
-        console.warn('[host] pc not ready for', peerId, '— queueing slot', slot);
         const q = pendingTracksRef.current[peerId] ?? {};
         q[slot] = track;
         pendingTracksRef.current[peerId] = q;
@@ -219,14 +218,12 @@ export function useWatchRoom(roomCode: string) {
       updatePeer(peerId, { pc });
 
       // Push any tracks we already have — don't wait for ICE
-      if (isHostRef.current) {
-        Object.entries(localTracksRef.current).forEach(([slot, track]) => {
-          if (track) setSlotTrack(pc, Number(slot) as TrackSlot, track);
-        });
-      } else {
-        const mic = localTracksRef.current[TRACK_SLOT.mic];
-        if (mic) setSlotTrack(pc, TRACK_SLOT.mic, mic);
-      }
+      Object.entries(localTracksRef.current).forEach(([slot, track]) => {
+        const s = Number(slot) as TrackSlot;
+        // Guests only send mic; host sends everything
+        if (!isHostRef.current && s !== TRACK_SLOT.mic) return;
+        if (track) setSlotTrack(pc, s, track);
+      });
 
       // Drain anything queued while pc was resolving
       const queued = pendingTracksRef.current[peerId];
@@ -243,17 +240,13 @@ export function useWatchRoom(roomCode: string) {
         const state = pc.iceConnectionState;
         if (state === 'connected' || state === 'completed') {
           setStatus('connected');
-          if (isHostRef.current) {
-            console.log('[host] ICE connected, pushing tracks:', localTracksRef.current);
-            console.log('[host] transceivers:', pc.getTransceivers().map(t => [t.direction, t.currentDirection, t.sender.track?.kind]));
-            Object.entries(localTracksRef.current).forEach(([slot, track]) => {
-              if (track) setSlotTrack(pc, Number(slot) as TrackSlot, track);
-            });
-            if (!stopAdapt) stopAdapt = adaptBitrate(pc);
-          } else {
-            const mic = localTracksRef.current[TRACK_SLOT.mic];
-            if (mic) setSlotTrack(pc, TRACK_SLOT.mic, mic);
-          }
+          // Push all applicable tracks on ICE connect
+          Object.entries(localTracksRef.current).forEach(([slot, track]) => {
+            const s = Number(slot) as TrackSlot;
+            if (!isHostRef.current && s !== TRACK_SLOT.mic) return;
+            if (track) setSlotTrack(pc, s, track);
+          });
+          if (isHostRef.current && !stopAdapt) stopAdapt = adaptBitrate(pc);
         }
         if (state === 'disconnected' || state === 'failed' || state === 'closed') {
           stopAdapt?.();
