@@ -2,35 +2,67 @@ import { useEffect, useState } from 'react';
 import LandingScreen from '@/components/LandingScreen';
 import RoomScreen from '@/components/RoomScreen';
 import { isValidRoomCode, normalizeRoomCode } from '@/lib/roomCode';
+import { getSessionId, clearSession } from '@/lib/session';
 
 function readRoomFromUrl(): string | null {
   const code = normalizeRoomCode(new URLSearchParams(window.location.search).get('room') ?? '');
   return isValidRoomCode(code) ? code : null;
 }
 
-function App() {
-  const [roomCode, setRoomCode] = useState<string | null>(readRoomFromUrl);
+interface RoomEntry { code: string; name: string; limit: number; }
 
+export default function App() {
+  const [room, setRoom] = useState<RoomEntry | null>(() => {
+    // On hard load from URL we don't auto-enter — user must type name first
+    return null;
+  });
+  const [landingError, setLandingError] = useState<string | null>(null);
+
+  // Sync URL → if someone navigates back, drop the room
   useEffect(() => {
-    const syncFromUrl = () => setRoomCode(readRoomFromUrl());
-    window.addEventListener('popstate', syncFromUrl);
-    return () => window.removeEventListener('popstate', syncFromUrl);
+    const sync = () => { if (!readRoomFromUrl()) setRoom(null); };
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
   }, []);
 
-  const enterRoom = (code: string) => {
+  const enterRoom = (code: string, name: string, limit = 8) => {
+    setLandingError(null);
     window.history.pushState(null, '', `?room=${code}`);
-    setRoomCode(code);
+    setRoom({ code, name, limit });
   };
 
-  const leaveRoom = () => {
+  // Called by RoomScreen on explicit Leave button
+  const leaveRoom = (roomCode: string) => {
+    clearSession(roomCode);
     window.history.pushState(null, '', window.location.pathname);
-    setRoomCode(null);
+    setRoom(null);
   };
 
-  if (roomCode) {
-    return <RoomScreen roomCode={roomCode} onLeave={leaveRoom} />;
-  }
-  return <LandingScreen onEnter={enterRoom} />;
-}
+  // Called by RoomScreen when status becomes 'server-gone' or 'name-taken' or 'full'
+  const handleRoomError = (reason: 'server-gone' | 'name-taken' | 'full', roomCode: string) => {
+    window.history.pushState(null, '', window.location.pathname);
+    setRoom(null);
+    if (reason === 'name-taken') {
+      setLandingError('That name is already taken in this room. Please choose another.');
+    } else if (reason === 'full') {
+      setLandingError('This room is full.');
+    } else {
+      setLandingError('The room is no longer available. You can create a new one.');
+    }
+  };
 
-export default App;
+  if (room) {
+    return (
+      <RoomScreen
+        roomCode={room.code}
+        displayName={room.name}
+        sessionId={getSessionId()}
+        initialLimit={room.limit}
+        onLeave={() => leaveRoom(room.code)}
+        onError={handleRoomError}
+      />
+    );
+  }
+
+  return <LandingScreen onEnter={enterRoom} errorMessage={landingError} />;
+}

@@ -2,11 +2,12 @@ export const TRACK_SLOT = {
   screenVideo: 0,
   screenAudio: 1,
   mic: 2,
+  camera: 3,
 } as const;
 
 export type TrackSlot = (typeof TRACK_SLOT)[keyof typeof TRACK_SLOT];
 
-export const SLOT_KINDS = ['video', 'audio', 'audio'] as const;
+export const SLOT_KINDS = ['video', 'audio', 'audio', 'video'] as const;
 
 export const ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -53,21 +54,30 @@ let _placeholderDests: MediaStreamAudioDestinationNode[] = [];
 
 export function createPlaceholderStream(): MediaStream {
   if (!_placeholderCtx) _placeholderCtx = new AudioContext();
-  if (_placeholderDests.length === 0) {
+  if (_placeholderDests.length < 3) {
     _placeholderDests = [
+      _placeholderCtx.createMediaStreamDestination(),
       _placeholderCtx.createMediaStreamDestination(),
       _placeholderCtx.createMediaStreamDestination(),
     ];
   }
-  const canvas = document.createElement('canvas');
-  canvas.width = 2; canvas.height = 2;
-  const ctx = canvas.getContext('2d');
-  if (ctx) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 2, 2); }
-  const [video] = canvas.captureStream(1).getVideoTracks();
+  if (_placeholderDests.length < 3) {
+    _placeholderDests.push(_placeholderCtx!.createMediaStreamDestination());
+  }
+  const makeCanvas = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2; canvas.height = 2;
+    const ctx = canvas.getContext('2d');
+    if (ctx) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 2, 2); }
+    return canvas.captureStream(1).getVideoTracks()[0];
+  };
+  const video1 = makeCanvas();
+  const video2 = makeCanvas();
   const a1 = _placeholderDests[0].stream.getAudioTracks()[0];
   const a2 = _placeholderDests[1].stream.getAudioTracks()[0];
-  [video, a1, a2].forEach(t => t && tagPlaceholder(t));
-  return new MediaStream([video, a1, a2].filter(Boolean));
+  const a3 = _placeholderDests[2].stream.getAudioTracks()[0];
+  [video1, video2, a1, a2, a3].forEach(t => t && tagPlaceholder(t));
+  return new MediaStream([video1, a1, a2, video2, a3].filter(Boolean));
 }
 
 function transceiversOfKind(pc: RTCPeerConnection, kind: string) {

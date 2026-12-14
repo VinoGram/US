@@ -1,24 +1,97 @@
-*, *::before, *::after {
-  box-sizing: border-box;
+/* ── Palette ─────────────────────────────────────────────── */
+:root {
+  --cherry:      #9B111E;
+  --cherry-deep: #4A0811;
+  --cherry-dark: #6B0D15;
+  --ivory:       #FFFFF0;
+  --blush:       #F3DDD8;
+  --blush-mid:   #E8C4BC;
+
+  --text-on-cherry: var(--ivory);
+  --text-on-ivory:  var(--cherry-deep);
 }
+
+/* ── Reset ───────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
 
 body {
   margin: 0;
-  font-family:
-    'SF Mono', 'SFMono-Regular',
-    'Segoe UI Variable', 'Segoe UI',
-    'Roboto Flex', Roboto,
-    ui-monospace, 'Cascadia Mono', Menlo, Monaco, Consolas, monospace;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  background: var(--cherry-deep);
+  color: var(--ivory);
 }
 
+/* ── Typography ──────────────────────────────────────────── */
 .font-brand {
-  font-family: 'Playfair Display', 'Georgia', serif;
+  font-family: 'Playfair Display', Georgia, serif;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
 }
 
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
+.font-serif {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+/* ── Keyframes ───────────────────────────────────────────── */
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.45; transform: scale(0.85); }
+}
+
+@keyframes speak-ring {
+  0%   { transform: scale(1);    opacity: 0.9; }
+  70%  { transform: scale(1.22); opacity: 0;   }
+  100% { transform: scale(1.22); opacity: 0;   }
+}
+
+@keyframes speak-ring-2 {
+  0%   { transform: scale(1);    opacity: 0.6; }
+  70%  { transform: scale(1.38); opacity: 0;   }
+  100% { transform: scale(1.38); opacity: 0;   }
+}
+
+@keyframes shard-flash {
+  0%   { opacity: 0; }
+  15%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0);   }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Speaking ring helper classes ────────────────────────── */
+.speaking-ring::before,
+.speaking-ring::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid var(--cherry);
+  animation: speak-ring 1.4s ease-out infinite;
+  pointer-events: none;
+}
+.speaking-ring::after {
+  animation: speak-ring-2 1.4s ease-out 0.35s infinite;
+}
+
+/* ── Reduced motion ──────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ── Focus visible ───────────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid var(--cherry);
+  outline-offset: 3px;
 }
