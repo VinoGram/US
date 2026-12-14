@@ -367,6 +367,10 @@ export function useWatchRoom(
   const setupMediaConn = (mc: MediaConnection) => {
     const id = mc.peer;
     updatePeer(id, { mediaConn: mc });
+    mc.on('error', (err) => {
+      console.warn('[mc] MediaConnection error from', id, err);
+      updatePeer(id, { tracks: {}, pc: null, mediaConn: null });
+    });
     const waitForPc = (attempts = 0) => {
       const pc: RTCPeerConnection | undefined =
         (mc as unknown as { _pc?: RTCPeerConnection })._pc ?? mc.peerConnection ?? undefined;
@@ -498,9 +502,13 @@ export function useWatchRoom(
 
   useEffect(() => {
     let destroyed = false;
+    // Each effect run gets its own peer instance ref so StrictMode's
+    // double-invoke cleanup can't set destroyed=true on the live run.
+    let activePeer: Peer | null = null;
 
     const tryHost = () => {
       const peer = new Peer(hostPeerId(roomCode), PEER_CONFIG);
+      activePeer = peer;
       peerRef.current = peer;
 
       peer.on('open', (id) => {
@@ -612,6 +620,7 @@ export function useWatchRoom(
 
     const joinAsGuest = () => {
       const peer = new Peer(PEER_CONFIG);
+      activePeer = peer;
       peerRef.current = peer;
 
       peer.on('open', (myId) => {
@@ -640,8 +649,10 @@ export function useWatchRoom(
     tryHost();
 
     const cleanup = () => {
+      if (destroyed) return;
       destroyed = true;
-      try { peerRef.current?.destroy(); } catch {}
+      try { activePeer?.destroy(); } catch {}
+      activePeer = null;
       peerRef.current = null;
     };
     window.addEventListener('beforeunload', cleanup);
