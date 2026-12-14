@@ -426,19 +426,24 @@ export function useWatchRoom(
     conn.on('close', () => {
       removePeer(id);
       if (isHostRef.current) {
-        // Host side: find which session this peer belonged to and start grace
         registryRef.current.forEach((entry, sid) => {
           if (entry.peerId === id) startGrace(sid);
         });
       } else {
-        // Guest: lost connection to host
-        setStatus('server-gone');
+        // Give a short grace before declaring server gone — transient drops happen
+        setTimeout(() => {
+          if (!peersRef.current[id]?.dataConn?.open) setStatus('server-gone');
+        }, 5000);
       }
     });
 
     conn.on('error', () => {
       removePeer(id);
-      if (!isHostRef.current) setStatus('server-gone');
+      if (!isHostRef.current) {
+        setTimeout(() => {
+          if (!peersRef.current[id]?.dataConn?.open) setStatus('server-gone');
+        }, 5000);
+      }
     });
   }, [roomCode, displayName, sessionId, startGrace]);
 
@@ -628,7 +633,7 @@ export function useWatchRoom(
       setStatus('connecting');
       setParticipants([]); setRoomLimit(initialLimit); roomLimitRef.current = initialLimit;
     };
-  }, [roomCode, setupDataConn, broadcastRoomState, pushToast, displayName, sessionId, initialLimit]);
+  }, [roomCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Derived media ──────────────────────────────────────────────────────
 

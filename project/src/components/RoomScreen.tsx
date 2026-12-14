@@ -176,6 +176,7 @@ function MonitorOffIcon({ size = 18 }: { size?: number }) {
 export default function RoomScreen({ roomCode, displayName, sessionId, initialLimit = 8, onLeave, onError }: RoomScreenProps) {
   const room = useWatchRoom(roomCode, displayName, sessionId, initialLimit);
   const connected = room.status === 'connected';
+  const isHost = room.participants.some(p => p.sessionId === sessionId && p.isHost) || room.isHost;
 
   // Bubble terminal statuses up to App
   useEffect(() => {
@@ -250,7 +251,7 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
       </header>
 
       {/* ── Host limit control ── */}
-      {room.isHost && connected && (
+      {isHost && connected && (
         <div style={s.limitBar}>
           <span style={s.limitLabel}>Room limit</span>
           <button
@@ -365,7 +366,7 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
 
       {/* ── Floating bottom bar ── */}
       <div style={s.floatBar} role="toolbar" aria-label="Controls">
-        {room.isHost && (
+        {isHost && (
           <button
             style={{
               ...s.primaryBtn,
@@ -393,7 +394,7 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
           {room.cameraOn ? <VideoIcon /> : <VideoOffIcon />}
         </SecondaryBtn>
 
-        {room.isHost && room.cameraOn && (
+        {isHost && room.cameraOn && (
           <SecondaryBtn
             onClick={room.toggleCameraVisible}
             active={!room.cameraVisible}
