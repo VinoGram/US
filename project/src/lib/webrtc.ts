@@ -123,8 +123,13 @@ export function slotForReceiver(pc: RTCPeerConnection, receiver: RTCRtpReceiver)
 
 export function setSlotTrack(pc: RTCPeerConnection, slot: TrackSlot, track: MediaStreamTrack | null) {
   const transceiver = getSlotTransceiver(pc, slot);
-  if (!transceiver) { console.warn('[watch] no transceiver for slot', slot); return; }
-  transceiver.sender.replaceTrack(track).catch((err) =>
+  if (!transceiver) {
+    console.warn('[webrtc] no transceiver for slot', slot, '— transceivers:', pc.getTransceivers().length);
+    return;
+  }
+  transceiver.sender.replaceTrack(track).then(() => {
+    console.log('[webrtc] replaceTrack ok slot', slot, track?.kind ?? 'null');
+  }).catch((err) =>
     console.warn('[watch] replaceTrack failed, slot', slot, err));
   if (track?.kind === 'video') {
     const params = transceiver.sender.getParameters();

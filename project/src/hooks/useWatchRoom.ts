@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import Peer, { type DataConnection, type MediaConnection } from 'peerjs';
 import {
   TRACK_SLOT, type TrackSlot, PEER_CONFIG,
-  setSlotTrack, slotForReceiver, getScreenConstraints,
+  setSlotTrack, slotForReceiver, getSlotTransceiver, getScreenConstraints,
   adaptBitrate, createPlaceholderStream,
 } from '@/lib/webrtc';
 import { saveHostToken, getHostToken } from '@/lib/session';
@@ -212,9 +212,11 @@ export function useWatchRoom(
     releaseLocalTrack(TRACK_SLOT.screenAudio);
     setLocalScreen(null);
     broadcastMeta({ sharing: false });
+    console.log('[S3] share stopped, meta broadcast');
   };
 
   const startShare = async () => {
+    console.log('[S1] share button clicked — getDisplayMedia available:', !!navigator.mediaDevices?.getDisplayMedia);
     if (!navigator.mediaDevices?.getDisplayMedia) {
       setMediaError('Screen sharing only works on a computer.');
       return;
@@ -225,7 +227,7 @@ export function useWatchRoom(
       stream = await navigator.mediaDevices.getDisplayMedia(getScreenConstraints());
     } catch (e) {
       const err = e as DOMException;
-      console.error('[share] getDisplayMedia failed:', err.name, err.message);
+      console.error('[S2] getDisplayMedia failed:', err.name, err.message);
       if (err.name === 'NotAllowedError') {
         setMediaError('Permission denied. Click Share screen and allow access.');
       } else {
@@ -233,20 +235,27 @@ export function useWatchRoom(
       }
       return;
     }
-    setMediaError(null);
     const [video] = stream.getVideoTracks();
     const [audio] = stream.getAudioTracks();
-    console.log('[share] got stream — video tracks:', stream.getVideoTracks().length, 'audio tracks:', stream.getAudioTracks().length);
-    if (!video) { stream.getTracks().forEach(t => t.stop()); return; }
+    console.log('[S2] screen captured — video tracks:', stream.getVideoTracks().length, 'audio tracks:', stream.getAudioTracks().length, 'video id:', video?.id);
+    if (!video) { stream.getTracks().forEach(t => t.stop()); console.error('[S2] no video track in stream'); return; }
+    setMediaError(null);
     localTracksRef.current[TRACK_SLOT.screenVideo]?.stop();
     localTracksRef.current[TRACK_SLOT.screenAudio]?.stop();
+    const peerIds = Object.keys(peersRef.current);
+    console.log('[S3] pushing screen track to', peerIds.length, 'peers:', peerIds);
     setLocalTrack(TRACK_SLOT.screenVideo, video);
     setLocalTrack(TRACK_SLOT.screenAudio, audio ?? null);
-    console.log('[share] pushed to peers:', Object.keys(peersRef.current).length, 'peers');
+    // Log per-peer push result
+    peerIds.forEach(id => {
+      const p = peersRef.current[id];
+      const tc = p?.pc ? getSlotTransceiver(p.pc, TRACK_SLOT.screenVideo) : null;
+      console.log(`[S3] peer ${id} — pc:`, !!p?.pc, 'transceiver:', !!tc, 'iceState:', p?.pc?.iceConnectionState);
+    });
     video.addEventListener('ended', stopShare);
     setLocalScreen(new MediaStream([video]));
     broadcastMeta({ sharing: true });
-    console.log('[share] broadcastMeta sharing=true sent');
+    console.log('[S3] broadcastMeta sharing=true sent to', peerIds.length, 'peers');
   };
 
   const toggleCamera = async () => {
@@ -346,7 +355,7 @@ export function useWatchRoom(
     });
     pc.addEventListener('track', (event) => {
       const slot = slotForReceiver(pc, event.receiver);
-      console.log('[track] received track kind:', event.track.kind, 'slot:', slot, 'from peer:', peerId);
+      console.log('[S4] track event — kind:', event.track.kind, 'slot:', slot, 'readyState:', event.track.readyState, 'from peer:', peerId);
       if (slot === -1) return;
       updatePeer(peerId, { tracks: { ...peersRef.current[peerId]?.tracks, [slot]: event.track } });
     });
@@ -388,7 +397,25 @@ export function useWatchRoom(
       const msg = raw as { type: string; payload: unknown };
 
       if (msg.type === 'meta') {
-        updatePeer(id, { meta: msg.payload as PresenceMeta });
+        const newMeta = msg.payload as PresenceMeta;
+        const prevMeta = peersRef.current[id]?.meta;
+        updatePeer(id, { meta: newMeta });
+        // When host starts sharing, re-read the screen track from the transceiver
+        // because 'track' event won't fire again after replaceTrack
+        if (newMeta.sharing && !prevMeta?.sharing) {
+          const pc = peersRef.current[id]?.pc;
+          if (pc) {
+            const t = getSlotTransceiver(pc, TRACK_SLOT.screenVideo);
+            const at = getSlotTransceiver(pc, TRACK_SLOT.screenAudio);
+            const tracks: Partial<Record<TrackSlot, MediaStreamTrack>> = { ...peersRef.current[id]?.tracks };
+            if (t?.receiver.track) tracks[TRACK_SLOT.screenVideo] = t.receiver.track;
+            if (at?.receiver.track) tracks[TRACK_SLOT.screenAudio] = at.receiver.track;
+            console.log('[S4b] meta sharing=true — re-read screen track readyState:', t?.receiver.track?.readyState, 'id:', t?.receiver.track?.id);
+            updatePeer(id, { tracks });
+          } else {
+            console.warn('[S4b] meta sharing=true but no pc for peer', id);
+          }
+        }
       }
 
       if (msg.type === 'peers') {
@@ -645,15 +672,18 @@ export function useWatchRoom(
   const peerList = Object.values(peers);
   const sharingPeer = peerList.find(p => p.meta.sharing);
 
+  const partnerScreenTrack = sharingPeer?.tracks[TRACK_SLOT.screenVideo] ?? null;
+  const partnerScreenAudioTrack = sharingPeer?.tracks[TRACK_SLOT.screenAudio] ?? null;
+
   const partnerScreen = useMemo(() => {
-    const t = sharingPeer?.tracks[TRACK_SLOT.screenVideo];
-    return t ? new MediaStream([t]) : null;
-  }, [sharingPeer?.tracks[TRACK_SLOT.screenVideo]]);
+    return partnerScreenTrack ? new MediaStream([partnerScreenTrack]) : null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partnerScreenTrack?.id]);
 
   const partnerScreenAudio = useMemo(() => {
-    const t = sharingPeer?.tracks[TRACK_SLOT.screenAudio];
-    return t ? new MediaStream([t]) : null;
-  }, [sharingPeer?.tracks[TRACK_SLOT.screenAudio]]);
+    return partnerScreenAudioTrack ? new MediaStream([partnerScreenAudioTrack]) : null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partnerScreenAudioTrack?.id]);
 
   const micStreams = useMemo(() =>
     peerList.filter(p => p.meta.micOn && p.tracks[TRACK_SLOT.mic])

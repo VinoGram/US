@@ -1,4 +1,4 @@
-import { useMemo, useEffect } from 'react';
+import { useMemo, useEffect, useRef, useState, useCallback } from 'react';
 import { StreamAudio, MicMonitor } from '@/components/MediaStreamElement';
 import InviteLink from '@/components/InviteLink';
 import { useWatchRoom } from '@/hooks/useWatchRoom';
@@ -44,7 +44,7 @@ function Avatar({ label, sublabel, hue, speaking, muted, cameraStream, size = 80
   const bg = `hsl(${hue},45%,28%)`;
   const border = speaking ? 'var(--cherry)' : 'rgba(243,221,216,0.15)';
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
       <div
         className={speaking ? 'speaking-ring' : undefined}
         style={{
@@ -64,7 +64,7 @@ function Avatar({ label, sublabel, hue, speaking, muted, cameraStream, size = 80
         )}
       </div>
       {sublabel && (
-        <span style={{ fontSize: 11, color: 'rgba(255,255,240,0.5)', letterSpacing: '0.03em' }}>
+        <span style={{ fontSize: 10, color: 'rgba(255,255,240,0.45)', letterSpacing: '0.03em', textAlign: 'center' }}>
           {sublabel}
         </span>
       )}
@@ -86,17 +86,29 @@ function CameraThumb({ stream }: { stream: MediaStream }) {
   return <video ref={ref} autoPlay playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover' }} />;
 }
 
-function ScreenVideo({ stream, muted = false }: { stream: MediaStream | null; muted?: boolean }) {
-  const ref = (el: HTMLVideoElement | null) => {
+// ── Screen video with S5/S6 logs ───────────────────────────────────────────
+
+function ScreenVideo({ stream, muted = false, label = '' }: { stream: MediaStream | null; muted?: boolean; label?: string }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    const el = videoRef.current;
     if (!el || !stream) return;
-    if (el.srcObject !== stream) {
-      el.srcObject = stream;
-      el.play().catch(e => console.warn('[screen-video] play failed:', e));
-      console.log('[screen-video] attached stream, tracks:', stream.getTracks().length);
-    }
-  };
+    console.log(`[S5][${label}] attaching stream — tracks:`, stream.getTracks().map(t => `${t.kind}(${t.readyState})`));
+    el.srcObject = stream;
+    el.play().then(() => {
+      console.log(`[S6][${label}] video playing — videoWidth:`, el.videoWidth, 'videoHeight:', el.videoHeight);
+    }).catch(e => console.warn(`[S5][${label}] play failed:`, e));
+  }, [stream]);
   if (!stream) return null;
-  return <video ref={ref} autoPlay playsInline muted={muted} style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#000', borderRadius: 12 }} />;
+  return (
+    <video
+      ref={videoRef}
+      autoPlay
+      playsInline
+      muted={muted}
+      style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#000' }}
+    />
+  );
 }
 
 // ── Icons ──────────────────────────────────────────────────────────────────
@@ -185,319 +197,21 @@ function MonitorOffIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-// ── Main component ─────────────────────────────────────────────────────────
-
-export default function RoomScreen({ roomCode, displayName, sessionId, initialLimit = 8, isCreator = false, onLeave, onError }: RoomScreenProps) {
-  const room = useWatchRoom(roomCode, displayName, sessionId, initialLimit);
-  const connected = room.status === 'connected';
-  const isHost = isCreator || room.isHost || room.participants.some(p => p.sessionId === sessionId && p.isHost);
-
-  // Bubble terminal statuses up to App
-  useEffect(() => {
-    if (room.status === 'full' || room.status === 'name-taken' || room.status === 'server-gone') {
-      onError(room.status as 'server-gone' | 'name-taken' | 'full', roomCode);
-    }
-  }, [room.status, roomCode, onError]);
-
-  // Build avatar data from authoritative participants list
-  const speakingPeerIds = useMemo(() => {
-    // peers with micOn — keyed by peer ID from the peers map inside the hook
-    // We use micStreams.length as a proxy for how many peers are speaking
-    return room.micStreams.length;
-  }, [room.micStreams]);
-
-  // Map participants to avatar data
-  const allAvatars = useMemo(() => {
-    return room.participants.map((p, i) => {
-      const isSelf = p.sessionId === sessionId;
-      const peerCameraFeed = !isSelf
-        ? room.cameraFeeds.find((_, fi) => {
-            const nonSelfIdx = room.participants
-              .filter(x => x.sessionId !== sessionId)
-              .indexOf(p);
-            return fi === nonSelfIdx;
-          })
-        : null;
-      return {
-        id: p.sessionId,
-        name: p.name,
-        hue: peerHue(p.sessionId),
-        speaking: isSelf ? room.micOn : i < speakingPeerIds,
-        muted: isSelf ? !room.micOn : i >= speakingPeerIds,
-        cameraStream: isSelf
-          ? (room.cameraOn ? room.localCameraStream : null)
-          : (peerCameraFeed?.visible ? peerCameraFeed.stream : null),
-        isSelf,
-        isHost: p.isHost,
-      };
-    });
-  }, [room.participants, sessionId, room.isHost, room.micOn, room.cameraOn,
-      room.localCameraStream, room.cameraFeeds, speakingPeerIds]);
-
-  const total = allAvatars.length;
-  const RADIUS = Math.min(120 + total * 8, 200);
-  const AVATAR_SIZE = total <= 3 ? 88 : total <= 5 ? 76 : 64;
-  const STAGE = (RADIUS + AVATAR_SIZE / 2 + 24) * 2;
-  const positions = circlePositions(total, RADIUS);
-
+function ExpandIcon({ size = 18 }: { size?: number }) {
   return (
-    <div style={s.page}>
-      {/* ── Toasts ── */}
-      <div style={s.toastStack} aria-live="polite">
-        {room.toasts.map(t => (
-          <div key={t.id} style={s.toast}>{t.message}</div>
-        ))}
-      </div>
-
-      {/* ── Header ── */}
-      <header style={s.header}>
-        <img src="/Asset/icon.png" alt="US" style={{ height: 52, width: 'auto', filter: 'drop-shadow(0 2px 8px rgba(155,17,30,0.5))' }} />
-        <div style={s.roomPill}>
-          <span style={s.roomCode}>{roomCode}</span>
-        </div>
-        <div style={s.headerRight}>
-          {/* Live count */}
-          <span style={s.peopleCount}>
-            {room.participantCount} of {room.roomLimit} in the room
-          </span>
-          <StatusDot status={room.status} partnerOnline={room.partnerOnline} />
-        </div>
-      </header>
-
-      {/* ── Host limit control ── */}
-      {isHost && connected && (
-        <div style={s.limitBar}>
-          <span style={s.limitLabel}>Room limit</span>
-          <button
-            style={s.limitBtn}
-            onClick={() => room.setLimit(room.roomLimit - 1)}
-            disabled={room.roomLimit <= 2}
-            aria-label="Decrease limit"
-          >−</button>
-          <span style={s.limitVal}>{room.roomLimit}</span>
-          <button
-            style={s.limitBtn}
-            onClick={() => room.setLimit(room.roomLimit + 1)}
-            disabled={room.roomLimit >= 8}
-            aria-label="Increase limit"
-          >+</button>
-        </div>
-      )}
-
-      {/* ── Participant list ── */}
-      {connected && room.participants.length > 0 && (
-        <div style={s.participantList} aria-label="Participants">
-          {room.participants.map((p, i) => {
-            const isSelf = p.sessionId === sessionId;
-            return (
-              <div key={p.sessionId} style={s.participantRow}>
-                <span style={s.participantOrder}>{i + 1}</span>
-                <span style={s.participantName}>{p.name}</span>
-                <span style={s.participantTags}>
-                  {isSelf && <span style={s.tag}>You</span>}
-                  {p.isHost && <span style={{ ...s.tag, ...s.tagHost }}>Host</span>}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* ── Avatar stage ── */}
-      <main style={s.stage}>
-        {room.status === 'connecting' && (
-          <div style={s.centerMsg}>
-            <div style={s.spinner} aria-label="Connecting" />
-            <p style={s.centerLabel}>Connecting…</p>
-          </div>
-        )}
-
-        {room.status === 'connected' && !room.partnerOnline && (
-          <div style={s.centerMsg}>
-            <p style={{ ...s.centerLabel, marginBottom: 8 }}>Waiting for someone to join</p>
-            <InviteLink roomCode={roomCode} />
-          </div>
-        )}
-
-        {room.status === 'error' && (
-          <div style={s.centerMsg}>
-            <p style={{ ...s.centerLabel, color: 'var(--blush)' }}>Connection lost</p>
-            <p style={s.centerSub}>Refresh the page to rejoin.</p>
-          </div>
-        )}
-
-
-        {/* Avatar circle — shown whenever connected, even alone */}
-        {connected && allAvatars.length > 0 && (
-          <div
-            style={{ position: 'relative', width: STAGE, height: STAGE, maxWidth: '90vw', maxHeight: '60vw' }}
-            aria-label="Participants"
-          >
-            <div style={{
-              position: 'absolute', inset: 0, borderRadius: '50%',
-              border: '1px solid rgba(243,221,216,0.1)', margin: AVATAR_SIZE / 2 + 8,
-            }} aria-hidden />
-
-            {allAvatars.map((av, i) => {
-              const pos = positions[i];
-              const cx = STAGE / 2 + pos.x;
-              const cy = STAGE / 2 + pos.y;
-              const sublabels = [
-                av.isSelf ? 'You' : null,
-                av.isHost ? 'Host' : null,
-              ].filter(Boolean).join(' · ') || undefined;
-              return (
-                <div
-                  key={av.id}
-                  style={{
-                    position: 'absolute',
-                    left: cx - AVATAR_SIZE / 2, top: cy - AVATAR_SIZE / 2,
-                    width: AVATAR_SIZE, height: AVATAR_SIZE,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  }}
-                >
-                  <Avatar
-                    label={av.isSelf ? 'ME' : av.name.slice(0, 2).toUpperCase()}
-                    sublabel={[String(i + 1), sublabels].filter(Boolean).join(' · ')}
-                    hue={av.hue}
-                    speaking={av.speaking}
-                    muted={av.muted}
-                    cameraStream={av.cameraStream}
-                    size={AVATAR_SIZE}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {room.mediaError && (
-          <div style={s.errorBanner} role="alert">
-            <span>⚠ {room.mediaError}</span>
-          </div>
-        )}
-
-        {/* Screen share view — shown to guests when host is sharing */}
-        {!isHost && room.partnerSharing && (
-          <div style={s.screenWrap}>
-            <ScreenVideo stream={room.partnerScreen} />
-          </div>
-        )}
-
-        {/* Host self-preview while sharing */}
-        {isHost && room.isSharing && room.localScreen && (
-          <div style={{ ...s.screenWrap, opacity: 0.7 }}>
-            <ScreenVideo stream={room.localScreen} muted />
-          </div>
-        )}
-      </main>
-
-      {/* ── Floating bottom bar ── */}
-      <div style={s.floatBar} role="toolbar" aria-label="Controls">
-        {isHost && (
-          <button
-            style={{
-              ...s.primaryBtn,
-              background: room.isSharing ? 'rgba(239,68,68,0.2)' : 'rgba(243,221,216,0.1)',
-              color: room.isSharing ? '#f87171' : 'rgba(255,255,240,0.8)',
-              border: room.isSharing ? '2px solid #f87171' : '2px solid rgba(243,221,216,0.2)',
-            }}
-            onClick={() => {
-              console.log('[share-btn] clicked, isSharing:', room.isSharing, 'getDisplayMedia:', typeof navigator.mediaDevices?.getDisplayMedia);
-              room.isSharing ? room.stopShare() : room.startShare();
-            }}
-            aria-label={room.isSharing ? 'Stop sharing' : 'Share screen'}
-          >
-            {room.isSharing ? <MonitorOffIcon size={22} /> : <MonitorIcon size={22} />}
-            <span style={s.btnLabel}>{room.isSharing ? 'Stop sharing' : 'Share screen'}</span>
-          </button>
-        )}
-
-        <SecondaryBtn
-          onClick={room.toggleCamera}
-          active={room.cameraOn}
-          disabled={!connected}
-          label={room.cameraOn ? 'Camera on' : 'Camera off'}
-          activeColor="rgba(155,17,30,0.25)"
-          activeBorder="var(--cherry)"
-        >
-          {room.cameraOn ? <VideoIcon /> : <VideoOffIcon />}
-        </SecondaryBtn>
-
-        {isHost && room.cameraOn && (
-          <SecondaryBtn
-            onClick={room.toggleCameraVisible}
-            active={!room.cameraVisible}
-            disabled={!connected}
-            label={room.cameraVisible ? 'Hide camera' : 'Show camera'}
-            activeColor="rgba(237,137,54,0.2)"
-            activeBorder="#ED8936"
-          >
-            {room.cameraVisible ? <EyeIcon /> : <EyeOffIcon />}
-          </SecondaryBtn>
-        )}
-
-        <button
-          style={{
-            ...s.primaryBtn,
-            background: room.micOn ? 'var(--cherry)' : 'rgba(243,221,216,0.1)',
-            color: room.micOn ? 'var(--ivory)' : 'rgba(255,255,240,0.5)',
-            border: room.micOn ? '2px solid var(--cherry)' : '2px solid rgba(243,221,216,0.2)',
-          }}
-          onClick={room.toggleMic}
-          disabled={!connected}
-          aria-label={room.micOn ? 'Mute microphone' : 'Unmute microphone'}
-          aria-pressed={room.micOn}
-        >
-          {room.micOn ? <MicOnIcon size={22} /> : <MicOffIcon size={22} />}
-          <span style={s.btnLabel}>{room.micOn ? 'Mute' : 'Unmute'}</span>
-        </button>
-
-        <button
-          style={{ ...s.primaryBtn, background: 'var(--cherry-dark)', border: '2px solid var(--cherry)' }}
-          onClick={onLeave}
-          aria-label="Leave room"
-        >
-          <LeaveIcon size={22} />
-          <span style={s.btnLabel}>Leave</span>
-        </button>
-      </div>
-
-      {room.micStreams.map((st, i) => <StreamAudio key={i} stream={st} />)}
-      <MicMonitor stream={room.localMicStream} />
-    </div>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" />
+      <line x1="21" y1="3" x2="14" y2="10" /><line x1="3" y1="21" x2="10" y2="14" />
+    </svg>
   );
 }
 
-// ── Secondary icon button ──────────────────────────────────────────────────
-
-function SecondaryBtn({
-  children, onClick, active, disabled, label, activeColor, activeBorder,
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  active: boolean;
-  disabled: boolean;
-  label: string;
-  activeColor: string;
-  activeBorder: string;
-}) {
+function ShrinkIcon({ size = 18 }: { size?: number }) {
   return (
-    <button
-      style={{
-        width: 52, height: 52, borderRadius: '50%',
-        background: active ? activeColor : 'rgba(243,221,216,0.07)',
-        border: `2px solid ${active ? activeBorder : 'rgba(243,221,216,0.15)'}`,
-        color: active ? 'var(--ivory)' : 'rgba(255,255,240,0.5)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        opacity: disabled ? 0.4 : 1,
-        transition: 'background 0.15s, border-color 0.15s', flexShrink: 0,
-      }}
-      onClick={onClick} disabled={disabled} aria-label={label} aria-pressed={active}
-    >
-      {children}
-    </button>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <polyline points="4 14 10 14 10 20" /><polyline points="20 10 14 10 14 4" />
+      <line x1="10" y1="14" x2="3" y2="21" /><line x1="21" y1="3" x2="14" y2="10" />
+    </svg>
   );
 }
 
@@ -522,104 +236,452 @@ function StatusDot({ status, partnerOnline }: { status: string; partnerOnline: b
   );
 }
 
+// ── Secondary icon button ──────────────────────────────────────────────────
+
+function SecondaryBtn({
+  children, onClick, active, disabled, label, activeColor, activeBorder,
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  active: boolean;
+  disabled: boolean;
+  label: string;
+  activeColor: string;
+  activeBorder: string;
+}) {
+  return (
+    <button
+      style={{
+        width: 48, height: 48, borderRadius: '50%',
+        background: active ? activeColor : 'rgba(243,221,216,0.07)',
+        border: `2px solid ${active ? activeBorder : 'rgba(243,221,216,0.15)'}`,
+        color: active ? 'var(--ivory)' : 'rgba(255,255,240,0.5)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        cursor: disabled ? 'not-allowed' : 'pointer',
+        opacity: disabled ? 0.4 : 1,
+        transition: 'background 0.15s, border-color 0.15s', flexShrink: 0,
+      }}
+      onClick={onClick} disabled={disabled} aria-label={label} aria-pressed={active}
+    >
+      {children}
+    </button>
+  );
+}
+
+// ── Main component ─────────────────────────────────────────────────────────
+
+export default function RoomScreen({ roomCode, displayName, sessionId, initialLimit = 8, isCreator = false, onLeave, onError }: RoomScreenProps) {
+  const room = useWatchRoom(roomCode, displayName, sessionId, initialLimit);
+  const connected = room.status === 'connected';
+  const isHost = isCreator || room.isHost || room.participants.some(p => p.sessionId === sessionId && p.isHost);
+
+  const [winW, setWinW] = useState(window.innerWidth);
+  const [fullscreen, setFullscreen] = useState(false);
+  const videoWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onResize = () => setWinW(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const isMobile = winW < 700;
+
+  const enterFullscreen = useCallback(() => {
+    videoWrapRef.current?.requestFullscreen?.().catch(() => {});
+    setFullscreen(true);
+  }, []);
+
+  const exitFullscreen = useCallback(() => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    setFullscreen(false);
+  }, []);
+
+  useEffect(() => {
+    const onFsChange = () => { if (!document.fullscreenElement) setFullscreen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFullscreen(false); };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (room.status === 'full' || room.status === 'name-taken' || room.status === 'server-gone') {
+      onError(room.status as 'server-gone' | 'name-taken' | 'full', roomCode);
+    }
+  }, [room.status, roomCode, onError]);
+
+  const speakingCount = useMemo(() => room.micStreams.length, [room.micStreams]);
+
+  const allAvatars = useMemo(() => {
+    return room.participants.map((p, i) => {
+      const isSelf = p.sessionId === sessionId;
+      const peerCameraFeed = !isSelf
+        ? room.cameraFeeds.find((_, fi) => {
+            const nonSelfIdx = room.participants.filter(x => x.sessionId !== sessionId).indexOf(p);
+            return fi === nonSelfIdx;
+          })
+        : null;
+      return {
+        id: p.sessionId,
+        name: p.name,
+        hue: peerHue(p.sessionId),
+        speaking: isSelf ? room.micOn : i < speakingCount,
+        muted: isSelf ? !room.micOn : i >= speakingCount,
+        cameraStream: isSelf
+          ? (room.cameraOn ? room.localCameraStream : null)
+          : (peerCameraFeed?.visible ? peerCameraFeed.stream : null),
+        isSelf,
+        isHost: p.isHost,
+      };
+    });
+  }, [room.participants, sessionId, room.isHost, room.micOn, room.cameraOn,
+      room.localCameraStream, room.cameraFeeds, speakingCount]);
+
+  const total = allAvatars.length;
+  const RADIUS = Math.min(80 + total * 10, 160);
+  const AVATAR_SIZE = isMobile ? (total <= 3 ? 60 : 48) : (total <= 3 ? 76 : total <= 5 ? 64 : 54);
+  const STAGE = (RADIUS + AVATAR_SIZE / 2 + 20) * 2;
+  const positions = circlePositions(total, RADIUS);
+
+  const showVideoPanel = connected && room.partnerOnline;
+  const isSharing = isHost ? room.isSharing : room.partnerSharing;
+  const viewerStream = !isHost ? room.partnerScreen : null;
+  const hostPreviewStream = isHost && room.isSharing ? room.localScreen : null;
+
+  return (
+    <div style={s.page}>
+      <div style={s.toastStack} aria-live="polite">
+        {room.toasts.map(t => <div key={t.id} style={s.toast}>{t.message}</div>)}
+      </div>
+
+      <header style={s.header}>
+        <img src="/Asset/icon.png" alt="US" style={{ height: 44, width: 'auto', filter: 'drop-shadow(0 2px 8px rgba(155,17,30,0.5))' }} />
+        <div style={s.roomPill}><span style={s.roomCode}>{roomCode}</span></div>
+        <div style={s.headerRight}>
+          <span style={s.peopleCount}>{room.participantCount}/{room.roomLimit}</span>
+          <StatusDot status={room.status} partnerOnline={room.partnerOnline} />
+        </div>
+      </header>
+
+      {isHost && connected && (
+        <div style={s.limitBar}>
+          <span style={s.limitLabel}>Room limit</span>
+          <button style={s.limitBtn} onClick={() => room.setLimit(room.roomLimit - 1)} disabled={room.roomLimit <= 2} aria-label="Decrease limit">−</button>
+          <span style={s.limitVal}>{room.roomLimit}</span>
+          <button style={s.limitBtn} onClick={() => room.setLimit(room.roomLimit + 1)} disabled={room.roomLimit >= 8} aria-label="Increase limit">+</button>
+        </div>
+      )}
+
+      <main style={{ ...s.main, flexDirection: isMobile ? 'column' : 'row' }}>
+
+        {/* Video panel — right on desktop, top on mobile */}
+        {showVideoPanel && (
+          <div style={{ ...s.videoPanel, order: isMobile ? 0 : 1 }}>
+            <div ref={videoWrapRef} style={{ ...s.videoWrap, ...(fullscreen ? s.videoWrapFull : {}) }}>
+              {!isSharing && (
+                <div style={s.videoPlaceholder}>
+                  <MonitorIcon size={36} />
+                  <span style={s.videoPlaceholderText}>
+                    {isHost ? 'Click “Share” to start casting' : 'Waiting for the host to share'}
+                  </span>
+                </div>
+              )}
+              {!isHost && room.partnerSharing && <ScreenVideo stream={viewerStream} label="guest" />}
+              {isHost && room.isSharing && hostPreviewStream && <ScreenVideo stream={hostPreviewStream} muted label="host-preview" />}
+              {isSharing && (
+                <button style={s.fsBtn} onClick={fullscreen ? exitFullscreen : enterFullscreen} aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}>
+                  {fullscreen ? <ShrinkIcon size={15} /> : <ExpandIcon size={15} />}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Left panel — avatars + participant list */}
+        <div style={{
+          ...s.leftPanel,
+          order: isMobile ? 1 : 0,
+          width: isMobile ? '100%' : (showVideoPanel ? 260 : '100%'),
+          borderRight: isMobile ? 'none' : '1px solid rgba(243,221,216,0.07)',
+          borderTop: isMobile && showVideoPanel ? '1px solid rgba(243,221,216,0.07)' : 'none',
+        }}>
+          {room.status === 'connecting' && (
+            <div style={s.centerMsg}>
+              <div style={s.spinner} />
+              <p style={s.centerLabel}>Connecting…</p>
+            </div>
+          )}
+          {room.status === 'connected' && !room.partnerOnline && (
+            <div style={s.centerMsg}>
+              <p style={{ ...s.centerLabel, marginBottom: 8 }}>Waiting for someone to join</p>
+              <InviteLink roomCode={roomCode} />
+            </div>
+          )}
+          {room.status === 'error' && (
+            <div style={s.centerMsg}>
+              <p style={{ ...s.centerLabel, color: 'var(--blush)' }}>Connection lost</p>
+              <p style={s.centerSub}>Refresh to rejoin.</p>
+            </div>
+          )}
+
+          {connected && allAvatars.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, width: '100%' }}>
+              <div
+                style={{
+                  position: 'relative',
+                  width: Math.min(STAGE, isMobile ? winW - 48 : 230),
+                  height: Math.min(STAGE, isMobile ? winW - 48 : 230),
+                }}
+                aria-label="Participants"
+              >
+                <div style={{
+                  position: 'absolute', inset: 0, borderRadius: '50%',
+                  border: '1px solid rgba(243,221,216,0.1)', margin: AVATAR_SIZE / 2 + 6,
+                }} aria-hidden />
+                {allAvatars.map((av, i) => {
+                  const stageSize = Math.min(STAGE, isMobile ? winW - 48 : 230);
+                  const scale = stageSize / STAGE;
+                  const pos = positions[i];
+                  const cx = STAGE / 2 + pos.x;
+                  const cy = STAGE / 2 + pos.y;
+                  const sublabels = [av.isSelf ? 'You' : null, av.isHost ? 'Host' : null].filter(Boolean).join(' · ') || undefined;
+                  return (
+                    <div key={av.id} style={{
+                      position: 'absolute',
+                      left: (cx - AVATAR_SIZE / 2) * scale,
+                      top: (cy - AVATAR_SIZE / 2) * scale,
+                      width: AVATAR_SIZE * scale,
+                      height: AVATAR_SIZE * scale,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    }}>
+                      <Avatar
+                        label={av.isSelf ? 'ME' : av.name.slice(0, 2).toUpperCase()}
+                        sublabel={sublabels}
+                        hue={av.hue} speaking={av.speaking} muted={av.muted}
+                        cameraStream={av.cameraStream} size={AVATAR_SIZE * scale}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div style={{ ...s.participantList, maxWidth: isMobile ? '100%' : 220 }}>
+                {room.participants.map((p, i) => {
+                  const isSelf = p.sessionId === sessionId;
+                  return (
+                    <div key={p.sessionId} style={s.participantRow}>
+                      <span style={s.participantOrder}>{i + 1}</span>
+                      <span style={s.participantName}>{p.name}</span>
+                      <span style={s.participantTags}>
+                        {isSelf && <span style={s.tag}>You</span>}
+                        {p.isHost && <span style={{ ...s.tag, ...s.tagHost }}>Host</span>}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {room.mediaError && (
+            <div style={s.errorBanner} role="alert"><span>⚠ {room.mediaError}</span></div>
+          )}
+        </div>
+      </main>
+
+      <div style={s.floatBar} role="toolbar" aria-label="Controls">
+        {isHost && (
+          <button
+            style={{
+              ...s.primaryBtn,
+              background: room.isSharing ? 'rgba(239,68,68,0.2)' : 'rgba(243,221,216,0.1)',
+              color: room.isSharing ? '#f87171' : 'rgba(255,255,240,0.8)',
+              border: room.isSharing ? '2px solid #f87171' : '2px solid rgba(243,221,216,0.2)',
+            }}
+            onClick={() => {
+              console.log('[S1] share-btn clicked, isSharing:', room.isSharing);
+              room.isSharing ? room.stopShare() : room.startShare();
+            }}
+            aria-label={room.isSharing ? 'Stop sharing' : 'Share screen'}
+          >
+            {room.isSharing ? <MonitorOffIcon size={20} /> : <MonitorIcon size={20} />}
+            {!isMobile && <span style={s.btnLabel}>{room.isSharing ? 'Stop' : 'Share'}</span>}
+          </button>
+        )}
+
+        <SecondaryBtn onClick={room.toggleCamera} active={room.cameraOn} disabled={!connected}
+          label={room.cameraOn ? 'Camera on' : 'Camera off'}
+          activeColor="rgba(155,17,30,0.25)" activeBorder="var(--cherry)">
+          {room.cameraOn ? <VideoIcon /> : <VideoOffIcon />}
+        </SecondaryBtn>
+
+        {isHost && room.cameraOn && (
+          <SecondaryBtn onClick={room.toggleCameraVisible} active={!room.cameraVisible} disabled={!connected}
+            label={room.cameraVisible ? 'Hide camera' : 'Show camera'}
+            activeColor="rgba(237,137,54,0.2)" activeBorder="#ED8936">
+            {room.cameraVisible ? <EyeIcon /> : <EyeOffIcon />}
+          </SecondaryBtn>
+        )}
+
+        <button
+          style={{
+            ...s.primaryBtn,
+            background: room.micOn ? 'var(--cherry)' : 'rgba(243,221,216,0.1)',
+            color: room.micOn ? 'var(--ivory)' : 'rgba(255,255,240,0.5)',
+            border: room.micOn ? '2px solid var(--cherry)' : '2px solid rgba(243,221,216,0.2)',
+          }}
+          onClick={room.toggleMic} disabled={!connected}
+          aria-label={room.micOn ? 'Mute' : 'Unmute'} aria-pressed={room.micOn}
+        >
+          {room.micOn ? <MicOnIcon size={20} /> : <MicOffIcon size={20} />}
+          {!isMobile && <span style={s.btnLabel}>{room.micOn ? 'Mute' : 'Unmute'}</span>}
+        </button>
+
+        <button
+          style={{ ...s.primaryBtn, background: 'var(--cherry-dark)', border: '2px solid var(--cherry)' }}
+          onClick={onLeave} aria-label="Leave room"
+        >
+          <LeaveIcon size={20} />
+          {!isMobile && <span style={s.btnLabel}>Leave</span>}
+        </button>
+      </div>
+
+      {room.micStreams.map((st, i) => <StreamAudio key={i} stream={st} />)}
+      <MicMonitor stream={room.localMicStream} />
+    </div>
+  );
+}
+
 // ── Styles ─────────────────────────────────────────────────────────────────
 
 const s: Record<string, React.CSSProperties> = {
   page: {
-    minHeight: '100vh', background: 'var(--cherry-deep)',
-    display: 'flex', flexDirection: 'column', alignItems: 'center', paddingBottom: 120,
+    minHeight: '100dvh', background: 'var(--cherry-deep)',
+    display: 'flex', flexDirection: 'column', alignItems: 'stretch',
+    paddingBottom: 88, overflowX: 'hidden',
   },
   toastStack: {
-    position: 'fixed', top: 80, left: '50%', transform: 'translateX(-50%)',
+    position: 'fixed', top: 72, left: '50%', transform: 'translateX(-50%)',
     display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, zIndex: 200,
     pointerEvents: 'none',
   },
   toast: {
     background: 'rgba(74,8,17,0.92)', border: '1px solid rgba(243,221,216,0.2)',
     borderRadius: 20, padding: '8px 18px', fontSize: 13, color: 'var(--ivory)',
-    backdropFilter: 'blur(12px)', animation: 'fade-in 0.2s ease both',
-    whiteSpace: 'nowrap',
+    backdropFilter: 'blur(12px)', animation: 'fade-in 0.2s ease both', whiteSpace: 'nowrap',
   },
   header: {
     width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-    padding: '16px 24px', borderBottom: '1px solid rgba(243,221,216,0.1)',
+    padding: '10px 16px', borderBottom: '1px solid rgba(243,221,216,0.1)',
     backdropFilter: 'blur(8px)', position: 'sticky', top: 0, zIndex: 10,
-    background: 'rgba(74,8,17,0.85)',
+    background: 'rgba(74,8,17,0.88)', gap: 8, boxSizing: 'border-box',
   },
   roomPill: {
     background: 'rgba(243,221,216,0.08)', border: '1px solid rgba(243,221,216,0.15)',
-    borderRadius: 10, padding: '6px 14px',
+    borderRadius: 10, padding: '4px 10px', flexShrink: 0,
   },
-  roomCode: { fontFamily: 'monospace', fontSize: 14, letterSpacing: '0.25em', color: 'rgba(255,255,240,0.6)' },
-  headerRight: { display: 'flex', alignItems: 'center', gap: 12 },
-  peopleCount: { fontSize: 13, color: 'rgba(255,255,240,0.55)' },
+  roomCode: { fontFamily: 'monospace', fontSize: 12, letterSpacing: '0.2em', color: 'rgba(255,255,240,0.6)' },
+  headerRight: { display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 },
+  peopleCount: { fontSize: 11, color: 'rgba(255,255,240,0.55)', whiteSpace: 'nowrap' },
   limitBar: {
-    display: 'flex', alignItems: 'center', gap: 10,
-    padding: '8px 20px', background: 'rgba(243,221,216,0.05)',
-    borderBottom: '1px solid rgba(243,221,216,0.08)', width: '100%',
-    justifyContent: 'flex-end',
+    display: 'flex', alignItems: 'center', gap: 10, padding: '6px 16px',
+    background: 'rgba(243,221,216,0.04)', borderBottom: '1px solid rgba(243,221,216,0.07)',
+    width: '100%', justifyContent: 'flex-end', boxSizing: 'border-box',
   },
-  limitLabel: { fontSize: 12, color: 'rgba(255,255,240,0.4)', marginRight: 4 },
+  limitLabel: { fontSize: 11, color: 'rgba(255,255,240,0.4)', marginRight: 4 },
   limitBtn: {
-    width: 28, height: 28, borderRadius: '50%', border: '1px solid rgba(243,221,216,0.2)',
-    background: 'rgba(243,221,216,0.07)', color: 'var(--ivory)', fontSize: 16,
-    cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-    lineHeight: 1,
+    width: 26, height: 26, borderRadius: '50%', border: '1px solid rgba(243,221,216,0.2)',
+    background: 'rgba(243,221,216,0.07)', color: 'var(--ivory)', fontSize: 15,
+    cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1,
   },
-  limitVal: { fontSize: 14, color: 'var(--ivory)', minWidth: 16, textAlign: 'center' },
+  limitVal: { fontSize: 13, color: 'var(--ivory)', minWidth: 16, textAlign: 'center' },
+  main: {
+    flex: 1, display: 'flex', alignItems: 'stretch', gap: 0,
+    padding: '12px', boxSizing: 'border-box', width: '100%',
+  },
+  leftPanel: {
+    display: 'flex', flexDirection: 'column', alignItems: 'center',
+    justifyContent: 'center', gap: 16, padding: '12px 8px', flexShrink: 0,
+  },
+  videoPanel: {
+    flex: 1, display: 'flex', flexDirection: 'column',
+    alignItems: 'center', justifyContent: 'center', padding: '8px', minWidth: 0,
+  },
+  videoWrap: {
+    position: 'relative', width: '100%', aspectRatio: '16/9',
+    background: '#0a0005', borderRadius: 14, overflow: 'hidden',
+    boxShadow: '0 8px 40px rgba(0,0,0,0.7)',
+    border: '1px solid rgba(243,221,216,0.08)',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+  },
+  videoWrapFull: {
+    position: 'fixed', inset: 0, zIndex: 300, borderRadius: 0,
+    width: '100vw', height: '100vh', aspectRatio: 'unset',
+  },
+  videoPlaceholder: {
+    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14,
+    color: 'rgba(255,255,240,0.2)',
+  },
+  videoPlaceholderText: {
+    fontSize: 13, color: 'rgba(255,255,240,0.28)', textAlign: 'center',
+    maxWidth: 220, lineHeight: 1.5,
+  },
+  fsBtn: {
+    position: 'absolute', bottom: 10, right: 10,
+    width: 32, height: 32, borderRadius: 8,
+    background: 'rgba(0,0,0,0.55)', border: '1px solid rgba(255,255,255,0.15)',
+    color: 'rgba(255,255,240,0.8)', display: 'flex', alignItems: 'center',
+    justifyContent: 'center', cursor: 'pointer', zIndex: 10,
+    backdropFilter: 'blur(4px)',
+  },
   participantList: {
-    width: '100%', maxWidth: 360, padding: '12px 24px', display: 'flex', flexDirection: 'column', gap: 6,
+    width: '100%', display: 'flex', flexDirection: 'column', gap: 4, boxSizing: 'border-box',
   },
   participantRow: {
-    display: 'flex', alignItems: 'center', gap: 10,
-    padding: '6px 12px', borderRadius: 10, background: 'rgba(243,221,216,0.04)',
+    display: 'flex', alignItems: 'center', gap: 8,
+    padding: '5px 10px', borderRadius: 8, background: 'rgba(243,221,216,0.04)',
   },
-  participantOrder: { fontSize: 11, color: 'rgba(255,255,240,0.3)', minWidth: 16 },
-  participantName: { fontSize: 13, color: 'rgba(255,255,240,0.75)', flex: 1 },
+  participantOrder: { fontSize: 10, color: 'rgba(255,255,240,0.3)', minWidth: 14 },
+  participantName: { fontSize: 12, color: 'rgba(255,255,240,0.75)', flex: 1 },
   participantTags: { display: 'flex', gap: 4 },
   tag: {
-    fontSize: 10, padding: '2px 7px', borderRadius: 8,
+    fontSize: 9, padding: '2px 6px', borderRadius: 6,
     background: 'rgba(243,221,216,0.1)', color: 'rgba(255,255,240,0.5)',
     border: '1px solid rgba(243,221,216,0.15)',
   },
   tagHost: { background: 'rgba(155,17,30,0.25)', color: 'var(--blush)', borderColor: 'rgba(155,17,30,0.4)' },
-  stage: {
-    flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center',
-    justifyContent: 'center', padding: '32px 16px', minHeight: 'calc(100vh - 200px)', gap: 24,
-  },
   centerMsg: {
     display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12,
-    animation: 'fade-in 0.4s ease both',
+    animation: 'fade-in 0.4s ease both', padding: '16px',
   },
-  centerLabel: { margin: 0, fontSize: 18, color: 'rgba(255,255,240,0.7)', fontStyle: 'italic' },
-  centerSub: { margin: 0, fontSize: 14, color: 'rgba(255,255,240,0.4)' },
+  centerLabel: { margin: 0, fontSize: 15, color: 'rgba(255,255,240,0.6)', fontStyle: 'italic', textAlign: 'center' },
+  centerSub: { margin: 0, fontSize: 13, color: 'rgba(255,255,240,0.4)' },
   spinner: {
-    width: 40, height: 40, borderRadius: '50%',
+    width: 36, height: 36, borderRadius: '50%',
     border: '3px solid rgba(243,221,216,0.15)', borderTopColor: 'var(--cherry)',
     animation: 'spin 0.9s linear infinite',
   },
-  screenWrap: {
-    width: '100%', maxWidth: 800, aspectRatio: '16/9',
-    background: '#000', borderRadius: 12, overflow: 'hidden',
-    boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
-  },
   errorBanner: {
     background: 'rgba(155,17,30,0.25)', border: '1px solid rgba(155,17,30,0.5)',
-    borderRadius: 12, padding: '12px 20px', fontSize: 14, color: 'var(--blush)',
-    maxWidth: 360, textAlign: 'center',
+    borderRadius: 10, padding: '10px 16px', fontSize: 13, color: 'var(--blush)',
+    maxWidth: 300, textAlign: 'center',
   },
   floatBar: {
-    position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)',
-    display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'center',
-    background: 'rgba(74,8,17,0.85)', backdropFilter: 'blur(20px)',
+    position: 'fixed', bottom: 14, left: '50%', transform: 'translateX(-50%)',
+    display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center',
+    background: 'rgba(74,8,17,0.88)', backdropFilter: 'blur(20px)',
     border: '1px solid rgba(243,221,216,0.12)', borderRadius: 24,
-    padding: '10px 16px', boxShadow: '0 8px 40px rgba(0,0,0,0.5)', zIndex: 100,
-    maxWidth: 'calc(100vw - 32px)',
+    padding: '8px 12px', boxShadow: '0 8px 40px rgba(0,0,0,0.5)', zIndex: 100,
+    maxWidth: 'calc(100vw - 24px)', boxSizing: 'border-box',
   },
   primaryBtn: {
-    display: 'flex', alignItems: 'center', gap: 8, padding: '12px 18px',
-    borderRadius: 28, fontSize: 14, fontWeight: 600, cursor: 'pointer',
-    transition: 'background 0.15s, transform 0.1s', color: 'var(--ivory)', flexShrink: 0,
+    display: 'flex', alignItems: 'center', gap: 6, padding: '10px 14px',
+    borderRadius: 28, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+    transition: 'background 0.15s', color: 'var(--ivory)', flexShrink: 0,
   },
-  btnLabel: { fontSize: 14, fontWeight: 600 },
+  btnLabel: { fontSize: 13, fontWeight: 600 },
 };
