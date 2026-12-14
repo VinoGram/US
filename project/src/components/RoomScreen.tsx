@@ -90,24 +90,52 @@ function CameraThumb({ stream }: { stream: MediaStream }) {
 
 function ScreenVideo({ stream, muted = false, label = '' }: { stream: MediaStream | null; muted?: boolean; label?: string }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [needsTap, setNeedsTap] = useState(false);
+
   useEffect(() => {
     const el = videoRef.current;
     if (!el || !stream) return;
     console.log(`[S5][${label}] attaching stream — tracks:`, stream.getTracks().map(t => `${t.kind}(${t.readyState})`));
     el.srcObject = stream;
     el.play().then(() => {
+      setNeedsTap(false);
       console.log(`[S6][${label}] video playing — videoWidth:`, el.videoWidth, 'videoHeight:', el.videoHeight);
-    }).catch(e => console.warn(`[S5][${label}] play failed:`, e));
+    }).catch(e => {
+      console.warn(`[S5][${label}] autoplay blocked:`, e);
+      setNeedsTap(true);
+    });
   }, [stream]);
+
+  const handleTap = () => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.play().then(() => setNeedsTap(false)).catch(() => {});
+  };
+
   if (!stream) return null;
   return (
-    <video
-      ref={videoRef}
-      autoPlay
-      playsInline
-      muted={muted}
-      style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#000' }}
-    />
+    <div style={{ width: '100%', height: '100%', position: 'relative' }}>
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        muted={muted}
+        style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#000', display: 'block' }}
+      />
+      {needsTap && (
+        <div
+          onClick={handleTap}
+          style={{
+            position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column',
+            alignItems: 'center', justifyContent: 'center', gap: 12,
+            background: 'rgba(10,0,5,0.85)', cursor: 'pointer',
+          }}
+        >
+          <div style={{ fontSize: 40 }}>▶</div>
+          <span style={{ fontSize: 14, color: 'rgba(255,255,240,0.7)' }}>Tap to play</span>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -347,7 +375,7 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
   const STAGE = (RADIUS + AVATAR_SIZE / 2 + 20) * 2;
   const positions = circlePositions(total, RADIUS);
 
-  const showVideoPanel = connected && room.partnerOnline;
+  const showVideoPanel = connected;
   const isSharing = isHost ? room.isSharing : room.partnerSharing;
   const viewerStream = !isHost ? room.partnerScreen : null;
   const hostPreviewStream = isHost && room.isSharing ? room.localScreen : null;
@@ -376,12 +404,12 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
         </div>
       )}
 
-      <main style={{ ...s.main, flexDirection: isMobile ? 'column' : 'row' }}>
+      <main style={{ ...s.main, flexDirection: isMobile ? 'column' : 'row', padding: isMobile ? '0' : '12px' }}>
 
         {/* Video panel — right on desktop, top on mobile */}
         {showVideoPanel && (
-          <div style={{ ...s.videoPanel, order: isMobile ? 0 : 1 }}>
-            <div ref={videoWrapRef} style={{ ...s.videoWrap, ...(fullscreen ? s.videoWrapFull : {}) }}>
+          <div style={{ ...s.videoPanel, order: isMobile ? 0 : 1, padding: isMobile ? '0' : '8px' }}>
+            <div ref={videoWrapRef} style={{ ...s.videoWrap, ...(fullscreen ? s.videoWrapFull : {}), borderRadius: isMobile ? 10 : 14 }}>
               {!isSharing && (
                 <div style={s.videoPlaceholder}>
                   <MonitorIcon size={36} />
@@ -406,6 +434,7 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
           ...s.leftPanel,
           order: isMobile ? 1 : 0,
           width: isMobile ? '100%' : (showVideoPanel ? 260 : '100%'),
+          padding: isMobile ? '12px 16px' : '12px 8px',
           borderRight: isMobile ? 'none' : '1px solid rgba(243,221,216,0.07)',
           borderTop: isMobile && showVideoPanel ? '1px solid rgba(243,221,216,0.07)' : 'none',
         }}>
