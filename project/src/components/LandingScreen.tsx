@@ -4,7 +4,7 @@ import { getSavedName, saveDisplayName } from '@/lib/session';
 import { shatter } from '@/lib/shatter';
 
 interface LandingScreenProps {
-  onEnter: (roomCode: string, name: string, limit?: number) => void;
+  onEnter: (roomCode: string, name: string, limit?: number, isCreator?: boolean) => void;
   errorMessage?: string | null;
   prefilledCode?: string;
 }
@@ -48,7 +48,7 @@ export default function LandingScreen({ onEnter, errorMessage, prefilledCode }: 
     if (err) { setNameError(err); setMode('name'); return; }
     const trimmed = name.trim();
     saveDisplayName(trimmed);
-    triggerShatter(() => onEnter(generateRoomCode(), trimmed, limit));
+    triggerShatter(() => onEnter(generateRoomCode(), trimmed, limit, true));
   };
 
   const handleJoin = (e: FormEvent) => {

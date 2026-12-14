@@ -9,14 +9,14 @@ function readRoomFromUrl(): string | null {
   return isValidRoomCode(code) ? code : null;
 }
 
-interface RoomEntry { code: string; name: string; limit: number; }
+interface RoomEntry { code: string; name: string; limit: number; isCreator: boolean; }
 
 export default function App() {
   const urlCode = readRoomFromUrl();
   const savedName = (() => { try { return sessionStorage.getItem('us_display_name'); } catch { return null; } })();
 
   const [room, setRoom] = useState<RoomEntry | null>(() => {
-    if (urlCode && savedName) return { code: urlCode, name: savedName, limit: 8 };
+    if (urlCode && savedName) return { code: urlCode, name: savedName, limit: 8, isCreator: false };
     return null;
   });
   const [landingError, setLandingError] = useState<string | null>(null);
@@ -28,10 +28,10 @@ export default function App() {
     return () => window.removeEventListener('popstate', sync);
   }, []);
 
-  const enterRoom = (code: string, name: string, limit = 8) => {
+  const enterRoom = (code: string, name: string, limit = 8, isCreator = false) => {
     setLandingError(null);
     window.history.pushState(null, '', `?room=${code}`);
-    setRoom({ code, name, limit });
+    setRoom({ code, name, limit, isCreator });
   };
 
   // Called by RoomScreen on explicit Leave button
@@ -61,6 +61,7 @@ export default function App() {
         displayName={room.name}
         sessionId={getSessionId()}
         initialLimit={room.limit}
+        isCreator={room.isCreator}
         onLeave={() => leaveRoom(room.code)}
         onError={handleRoomError}
       />

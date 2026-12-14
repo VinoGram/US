@@ -8,6 +8,7 @@ interface RoomScreenProps {
   displayName: string;
   sessionId: string;
   initialLimit?: number;
+  isCreator?: boolean;
   onLeave: () => void;
   onError: (reason: 'server-gone' | 'name-taken' | 'full', roomCode: string) => void;
 }
@@ -173,10 +174,10 @@ function MonitorOffIcon({ size = 18 }: { size?: number }) {
 
 // ── Main component ─────────────────────────────────────────────────────────
 
-export default function RoomScreen({ roomCode, displayName, sessionId, initialLimit = 8, onLeave, onError }: RoomScreenProps) {
+export default function RoomScreen({ roomCode, displayName, sessionId, initialLimit = 8, isCreator = false, onLeave, onError }: RoomScreenProps) {
   const room = useWatchRoom(roomCode, displayName, sessionId, initialLimit);
   const connected = room.status === 'connected';
-  const isHost = room.participants.some(p => p.sessionId === sessionId && p.isHost) || room.isHost;
+  const isHost = isCreator || room.isHost || room.participants.some(p => p.sessionId === sessionId && p.isHost);
 
   // Bubble terminal statuses up to App
   useEffect(() => {
@@ -375,7 +376,6 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
               border: room.isSharing ? '2px solid #f87171' : '2px solid rgba(243,221,216,0.2)',
             }}
             onClick={room.isSharing ? room.stopShare : room.startShare}
-            disabled={!connected}
             aria-label={room.isSharing ? 'Stop sharing' : 'Share screen'}
           >
             {room.isSharing ? <MonitorOffIcon size={22} /> : <MonitorIcon size={22} />}

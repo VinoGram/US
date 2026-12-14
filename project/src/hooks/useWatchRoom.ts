@@ -215,7 +215,6 @@ export function useWatchRoom(
   };
 
   const startShare = async () => {
-    if (!isHostRef.current) return;
     if (!navigator.mediaDevices?.getDisplayMedia) {
       setMediaError("Screen sharing isn't supported in this browser.");
       return;
