@@ -151,6 +151,26 @@ function EyeOffIcon({ size = 18 }: { size?: number }) {
   );
 }
 
+function MonitorIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
+      <line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="17" x2="12" y2="21" />
+    </svg>
+  );
+}
+
+function MonitorOffIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M17 17H4a2 2 0 0 1-2-2V5c0-.53.19-1 .5-1.37" />
+      <path d="M22 15a2 2 0 0 1-2 2" />
+      <path d="M8 21h8m-4-4v4" />
+      <line x1="1" y1="1" x2="23" y2="23" />
+    </svg>
+  );
+}
+
 // ── Main component ─────────────────────────────────────────────────────────
 
 export default function RoomScreen({ roomCode, displayName, sessionId, initialLimit = 8, onLeave, onError }: RoomScreenProps) {
@@ -345,6 +365,19 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
 
       {/* ── Floating bottom bar ── */}
       <div style={s.floatBar} role="toolbar" aria-label="Controls">
+        {room.isHost && (
+          <SecondaryBtn
+            onClick={room.isSharing ? room.stopShare : room.startShare}
+            active={room.isSharing}
+            disabled={!connected}
+            label={room.isSharing ? 'Stop sharing' : 'Share screen'}
+            activeColor="rgba(239,68,68,0.2)"
+            activeBorder="#f87171"
+          >
+            {room.isSharing ? <MonitorOffIcon /> : <MonitorIcon />}
+          </SecondaryBtn>
+        )}
+
         <SecondaryBtn
           onClick={room.toggleCamera}
           active={room.cameraOn}
