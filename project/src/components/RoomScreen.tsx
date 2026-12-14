@@ -366,16 +366,20 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
       {/* ── Floating bottom bar ── */}
       <div style={s.floatBar} role="toolbar" aria-label="Controls">
         {room.isHost && (
-          <SecondaryBtn
+          <button
+            style={{
+              ...s.primaryBtn,
+              background: room.isSharing ? 'rgba(239,68,68,0.2)' : 'rgba(243,221,216,0.1)',
+              color: room.isSharing ? '#f87171' : 'rgba(255,255,240,0.8)',
+              border: room.isSharing ? '2px solid #f87171' : '2px solid rgba(243,221,216,0.2)',
+            }}
             onClick={room.isSharing ? room.stopShare : room.startShare}
-            active={room.isSharing}
             disabled={!connected}
-            label={room.isSharing ? 'Stop sharing' : 'Share screen'}
-            activeColor="rgba(239,68,68,0.2)"
-            activeBorder="#f87171"
+            aria-label={room.isSharing ? 'Stop sharing' : 'Share screen'}
           >
-            {room.isSharing ? <MonitorOffIcon /> : <MonitorIcon />}
-          </SecondaryBtn>
+            {room.isSharing ? <MonitorOffIcon size={22} /> : <MonitorIcon size={22} />}
+            <span style={s.btnLabel}>{room.isSharing ? 'Stop sharing' : 'Share screen'}</span>
+          </button>
         )}
 
         <SecondaryBtn
