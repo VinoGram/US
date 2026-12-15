@@ -60,10 +60,6 @@ window.addEventListener('error', (e) => {
 window.addEventListener('unhandledrejection', (e) => {
   appendCrashLog(`[unhandledrejection] ${String(e.reason)}`);
 });
-window.addEventListener('pagehide', () => {
-  appendCrashLog('[pagehide] page hidden/unloaded');
-});
-
 // ── Crash log panel ────────────────────────────────────────────────────────
 
 function CrashLogPanel() {

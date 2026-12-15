@@ -8,7 +8,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['Asset/icon.png'],
+      includeAssets: ['Asset/us icon.png'],
       manifest: {
         name: 'US',
         short_name: 'US',
@@ -16,11 +16,12 @@ export default defineConfig({
         start_url: '/',
         display: 'standalone',
         orientation: 'portrait-primary',
-        background_color: '#4A0811',
-        theme_color: '#9B111E',
+        background_color: '#080008',
+        theme_color: '#080008',
         icons: [
-          { src: '/Asset/icon.png', sizes: '192x192', type: 'image/png' },
-          { src: '/Asset/icon.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+          { src: '/Asset/us icon.png', sizes: '192x192', type: 'image/png' },
+          { src: '/Asset/us icon.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/Asset/us icon.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {

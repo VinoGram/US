@@ -210,7 +210,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   heroHeadline: {
     margin: '0 0 14px',
-    fontFamily: "'Inter', 'Segoe UI', system-ui, sans-serif",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif",
     fontWeight: 900, fontSize: 'clamp(52px, 12vw, 96px)',
     lineHeight: 0.95, letterSpacing: '-0.02em',
     color: '#ffffff', textTransform: 'uppercase',
@@ -220,15 +220,16 @@ const s: Record<string, React.CSSProperties> = {
     color: 'rgba(255,255,240,0.45)', maxWidth: 380, marginInline: 'auto',
   },
 
-  // Form card
+  // Form card — liquid glass
   card: {
     position: 'relative', zIndex: 2,
-    background: 'rgba(20,4,10,0.82)',
-    backdropFilter: 'blur(24px)',
-    border: '1px solid rgba(155,17,30,0.35)',
-    borderRadius: 24, padding: '36px 32px',
+    background: 'rgba(255,255,255,0.07)',
+    backdropFilter: 'blur(28px) saturate(180%)',
+    WebkitBackdropFilter: 'blur(28px) saturate(180%)',
+    border: '1px solid rgba(255,255,255,0.14)',
+    borderRadius: 28, padding: '36px 32px',
     width: '100%', maxWidth: 400,
-    boxShadow: '0 0 0 1px rgba(155,17,30,0.15), 0 32px 80px rgba(0,0,0,0.7)',
+    boxShadow: '0 8px 32px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.12), 0 0 0 1px rgba(155,17,30,0.12)',
     animation: 'fade-in 0.4s ease both',
   },
   wordmarkWrap: { textAlign: 'center', marginBottom: 20 },
