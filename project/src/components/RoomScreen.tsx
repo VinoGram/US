@@ -334,13 +334,13 @@ function SecondaryBtn({
   return (
     <button
       style={{
-        width: 48, height: 48, borderRadius: '50%',
-        background: active ? activeColor : 'rgba(243,221,216,0.07)',
-        border: `2px solid ${active ? activeBorder : 'rgba(243,221,216,0.15)'}`,
-        color: active ? 'var(--ivory)' : 'rgba(255,255,240,0.5)',
+        width: 44, height: 44, borderRadius: '50%',
+        background: active ? activeColor : 'rgba(255,255,255,0.06)',
+        border: `1px solid ${active ? activeBorder : 'rgba(255,255,255,0.1)'}`,
+        color: active ? '#ffffff' : 'rgba(255,255,240,0.45)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         cursor: disabled ? 'not-allowed' : 'pointer',
-        opacity: disabled ? 0.4 : 1,
+        opacity: disabled ? 0.35 : 1,
         transition: 'background 0.15s, border-color 0.15s', flexShrink: 0,
       }}
       onClick={onClick} disabled={disabled} aria-label={label} aria-pressed={active}
@@ -442,7 +442,7 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
       </div>
 
       <header style={s.header}>
-        <img src="/Asset/icon.png" alt="US" style={{ height: 44, width: 'auto', filter: 'drop-shadow(0 2px 8px rgba(155,17,30,0.5))' }} />
+        <img src="/Asset/icon.png" alt="US" style={{ height: 36, width: 'auto', filter: 'drop-shadow(0 1px 6px rgba(155,17,30,0.6))' }} />
         <div style={s.roomPill}><span style={s.roomCode}>{roomCode}</span></div>
         <div style={s.headerRight}>
           <span style={s.peopleCount}>{room.participantCount}/{room.roomLimit}</span>
@@ -510,9 +510,9 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
           ...s.leftPanel,
           order: isMobile ? 1 : 0,
           width: isMobile ? '100%' : (showVideoPanel ? 260 : '100%'),
-          padding: isMobile ? '12px 16px' : '12px 8px',
-          borderRight: isMobile ? 'none' : '1px solid rgba(243,221,216,0.07)',
-          borderTop: isMobile && showVideoPanel ? '1px solid rgba(243,221,216,0.07)' : 'none',
+          padding: isMobile ? '12px 16px' : '12px 10px',
+          borderRight: isMobile ? 'none' : '1px solid rgba(255,255,255,0.05)',
+          borderTop: isMobile && showVideoPanel ? '1px solid rgba(255,255,255,0.05)' : 'none',
         }}>
           {room.status === 'connecting' && (
             <div style={s.centerMsg}>
@@ -603,9 +603,9 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
           <button
             style={{
               ...s.primaryBtn,
-              background: room.isSharing ? 'rgba(239,68,68,0.2)' : 'rgba(243,221,216,0.1)',
-              color: room.isSharing ? '#f87171' : 'rgba(255,255,240,0.8)',
-              border: room.isSharing ? '2px solid #f87171' : '2px solid rgba(243,221,216,0.2)',
+              background: room.isSharing ? 'rgba(239,68,68,0.15)' : 'rgba(255,255,255,0.07)',
+              color: room.isSharing ? '#f87171' : 'rgba(255,255,240,0.75)',
+              border: room.isSharing ? '1px solid rgba(239,68,68,0.4)' : '1px solid rgba(255,255,255,0.1)',
             }}
             onClick={() => {
               console.log('[S1] share-btn clicked, isSharing:', room.isSharing);
@@ -639,9 +639,9 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
         <button
           style={{
             ...s.primaryBtn,
-            background: room.micOn ? 'var(--cherry)' : 'rgba(243,221,216,0.1)',
-            color: room.micOn ? 'var(--ivory)' : 'rgba(255,255,240,0.5)',
-            border: room.micOn ? '2px solid var(--cherry)' : '2px solid rgba(243,221,216,0.2)',
+            background: room.micOn ? '#9B111E' : 'rgba(255,255,255,0.07)',
+            color: room.micOn ? '#ffffff' : 'rgba(255,255,240,0.45)',
+            border: room.micOn ? '1px solid rgba(155,17,30,0.6)' : '1px solid rgba(255,255,255,0.1)',
           }}
           onClick={room.toggleMic} disabled={!connected}
           aria-label={room.micOn ? 'Mute' : 'Unmute'} aria-pressed={room.micOn}
@@ -651,7 +651,7 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
         </button>
 
         <button
-          style={{ ...s.primaryBtn, background: 'var(--cherry-dark)', border: '2px solid var(--cherry)' }}
+          style={{ ...s.primaryBtn, background: 'rgba(155,17,30,0.7)', border: '1px solid rgba(155,17,30,0.5)' }}
           onClick={onLeave} aria-label="Leave room"
         >
           <LeaveIcon size={20} />
@@ -669,53 +669,73 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
 
 const s: Record<string, React.CSSProperties> = {
   page: {
-    minHeight: '100dvh', background: 'var(--cherry-deep)',
+    minHeight: '100dvh',
+    background: '#080008',
     display: 'flex', flexDirection: 'column', alignItems: 'stretch',
     paddingBottom: 88, overflowX: 'hidden',
   },
   toastStack: {
-    position: 'fixed', top: 72, left: '50%', transform: 'translateX(-50%)',
+    position: 'fixed', top: 68, left: '50%', transform: 'translateX(-50%)',
     display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, zIndex: 200,
     pointerEvents: 'none',
   },
   toast: {
-    background: 'rgba(74,8,17,0.92)', border: '1px solid rgba(243,221,216,0.2)',
-    borderRadius: 20, padding: '8px 18px', fontSize: 13, color: 'var(--ivory)',
-    backdropFilter: 'blur(12px)', animation: 'fade-in 0.2s ease both', whiteSpace: 'nowrap',
+    background: 'rgba(10,0,12,0.92)', border: '1px solid rgba(155,17,30,0.4)',
+    borderRadius: 999, padding: '8px 20px', fontSize: 12, fontWeight: 500,
+    color: 'rgba(255,255,240,0.9)', letterSpacing: '0.02em',
+    backdropFilter: 'blur(16px)', animation: 'fade-in 0.2s ease both', whiteSpace: 'nowrap',
+    boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
   },
   header: {
     width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-    padding: '10px 16px', borderBottom: '1px solid rgba(243,221,216,0.1)',
-    backdropFilter: 'blur(8px)', position: 'sticky', top: 0, zIndex: 10,
-    background: 'rgba(74,8,17,0.88)', gap: 8, boxSizing: 'border-box',
+    padding: '10px 20px',
+    borderBottom: '1px solid rgba(255,255,255,0.06)',
+    backdropFilter: 'blur(20px)',
+    position: 'sticky', top: 0, zIndex: 10,
+    background: 'rgba(8,0,8,0.85)',
+    gap: 8, boxSizing: 'border-box',
   },
   roomPill: {
-    background: 'rgba(243,221,216,0.08)', border: '1px solid rgba(243,221,216,0.15)',
-    borderRadius: 10, padding: '4px 10px', flexShrink: 0,
+    background: 'rgba(155,17,30,0.15)',
+    border: '1px solid rgba(155,17,30,0.35)',
+    borderRadius: 999, padding: '4px 14px', flexShrink: 0,
   },
-  roomCode: { fontFamily: 'monospace', fontSize: 12, letterSpacing: '0.2em', color: 'rgba(255,255,240,0.6)' },
-  headerRight: { display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 },
-  peopleCount: { fontSize: 11, color: 'rgba(255,255,240,0.55)', whiteSpace: 'nowrap' },
+  roomCode: {
+    fontFamily: 'monospace', fontSize: 12,
+    letterSpacing: '0.25em', color: 'rgba(255,255,240,0.7)',
+  },
+  headerRight: { display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 },
+  peopleCount: {
+    fontSize: 11, color: 'rgba(255,255,240,0.4)',
+    whiteSpace: 'nowrap',
+    background: 'rgba(255,255,255,0.05)',
+    border: '1px solid rgba(255,255,255,0.08)',
+    borderRadius: 999, padding: '3px 10px',
+  },
   limitBar: {
-    display: 'flex', alignItems: 'center', gap: 10, padding: '6px 16px',
-    background: 'rgba(243,221,216,0.04)', borderBottom: '1px solid rgba(243,221,216,0.07)',
+    display: 'flex', alignItems: 'center', gap: 10, padding: '5px 20px',
+    background: 'rgba(155,17,30,0.07)',
+    borderBottom: '1px solid rgba(155,17,30,0.15)',
     width: '100%', justifyContent: 'flex-end', boxSizing: 'border-box',
   },
   statsBar: {
-    display: 'flex', alignItems: 'center', gap: 14, padding: '4px 16px',
-    background: 'rgba(0,0,0,0.2)', borderBottom: '1px solid rgba(243,221,216,0.06)',
+    display: 'flex', alignItems: 'center', gap: 16, padding: '4px 20px',
+    background: 'rgba(0,0,0,0.3)',
+    borderBottom: '1px solid rgba(255,255,255,0.04)',
     width: '100%', justifyContent: 'flex-end', boxSizing: 'border-box',
   },
   statItem: {
-    fontSize: 10, fontFamily: 'monospace', color: 'rgba(255,255,240,0.35)',
+    fontSize: 10, fontFamily: 'monospace',
+    color: 'rgba(255,255,240,0.25)', letterSpacing: '0.04em',
   },
-  limitLabel: { fontSize: 11, color: 'rgba(255,255,240,0.4)', marginRight: 4 },
+  limitLabel: { fontSize: 11, color: 'rgba(255,255,240,0.35)', marginRight: 4 },
   limitBtn: {
-    width: 26, height: 26, borderRadius: '50%', border: '1px solid rgba(243,221,216,0.2)',
-    background: 'rgba(243,221,216,0.07)', color: 'var(--ivory)', fontSize: 15,
+    width: 24, height: 24, borderRadius: '50%',
+    border: '1px solid rgba(255,255,255,0.12)',
+    background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,240,0.7)', fontSize: 14,
     cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1,
   },
-  limitVal: { fontSize: 13, color: 'var(--ivory)', minWidth: 16, textAlign: 'center' },
+  limitVal: { fontSize: 13, color: 'rgba(255,255,240,0.8)', minWidth: 16, textAlign: 'center' },
   main: {
     flex: 1, display: 'flex', alignItems: 'stretch', gap: 0,
     padding: '12px', boxSizing: 'border-box', width: '100%',
@@ -730,9 +750,9 @@ const s: Record<string, React.CSSProperties> = {
   },
   videoWrap: {
     position: 'relative', width: '100%', aspectRatio: '16/9',
-    background: '#0a0005', borderRadius: 14, overflow: 'hidden',
-    boxShadow: '0 8px 40px rgba(0,0,0,0.7)',
-    border: '1px solid rgba(243,221,216,0.08)',
+    background: '#0a000f', borderRadius: 18, overflow: 'hidden',
+    boxShadow: '0 0 0 1px rgba(155,17,30,0.2), 0 24px 60px rgba(0,0,0,0.8)',
+    border: '1px solid rgba(255,255,255,0.06)',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
   },
   videoWrapFull: {
@@ -740,65 +760,86 @@ const s: Record<string, React.CSSProperties> = {
     width: '100vw', height: '100vh', aspectRatio: 'unset',
   },
   videoPlaceholder: {
-    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14,
-    color: 'rgba(255,255,240,0.2)',
+    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16,
+    color: 'rgba(255,255,240,0.15)',
   },
   videoPlaceholderText: {
-    fontSize: 13, color: 'rgba(255,255,240,0.28)', textAlign: 'center',
-    maxWidth: 220, lineHeight: 1.5,
+    fontSize: 13, color: 'rgba(255,255,240,0.22)', textAlign: 'center',
+    maxWidth: 220, lineHeight: 1.6, letterSpacing: '0.01em',
   },
   fsBtn: {
-    position: 'absolute', bottom: 10, right: 10,
-    width: 32, height: 32, borderRadius: 8,
-    background: 'rgba(0,0,0,0.55)', border: '1px solid rgba(255,255,255,0.15)',
-    color: 'rgba(255,255,240,0.8)', display: 'flex', alignItems: 'center',
+    position: 'absolute', bottom: 12, right: 12,
+    width: 34, height: 34, borderRadius: 10,
+    background: 'rgba(0,0,0,0.6)', border: '1px solid rgba(255,255,255,0.12)',
+    color: 'rgba(255,255,240,0.7)', display: 'flex', alignItems: 'center',
     justifyContent: 'center', cursor: 'pointer', zIndex: 10,
-    backdropFilter: 'blur(4px)',
+    backdropFilter: 'blur(8px)',
+    boxShadow: '0 2px 12px rgba(0,0,0,0.4)',
   },
   participantList: {
-    width: '100%', display: 'flex', flexDirection: 'column', gap: 4, boxSizing: 'border-box',
+    width: '100%', display: 'flex', flexDirection: 'column', gap: 3, boxSizing: 'border-box',
   },
   participantRow: {
     display: 'flex', alignItems: 'center', gap: 8,
-    padding: '5px 10px', borderRadius: 8, background: 'rgba(243,221,216,0.04)',
+    padding: '6px 12px', borderRadius: 10,
+    background: 'rgba(255,255,255,0.03)',
+    border: '1px solid rgba(255,255,255,0.05)',
   },
-  participantOrder: { fontSize: 10, color: 'rgba(255,255,240,0.3)', minWidth: 14 },
-  participantName: { fontSize: 12, color: 'rgba(255,255,240,0.75)', flex: 1 },
+  participantOrder: { fontSize: 10, color: 'rgba(255,255,240,0.2)', minWidth: 14 },
+  participantName: { fontSize: 12, color: 'rgba(255,255,240,0.7)', flex: 1, fontWeight: 500 },
   participantTags: { display: 'flex', gap: 4 },
   tag: {
-    fontSize: 9, padding: '2px 6px', borderRadius: 6,
-    background: 'rgba(243,221,216,0.1)', color: 'rgba(255,255,240,0.5)',
-    border: '1px solid rgba(243,221,216,0.15)',
+    fontSize: 9, padding: '2px 7px', borderRadius: 999,
+    background: 'rgba(255,255,255,0.07)', color: 'rgba(255,255,240,0.4)',
+    border: '1px solid rgba(255,255,255,0.1)', letterSpacing: '0.04em',
   },
-  tagHost: { background: 'rgba(155,17,30,0.25)', color: 'var(--blush)', borderColor: 'rgba(155,17,30,0.4)' },
+  tagHost: {
+    background: 'rgba(155,17,30,0.25)', color: 'rgba(243,160,168,0.9)',
+    borderColor: 'rgba(155,17,30,0.45)',
+  },
   centerMsg: {
-    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12,
-    animation: 'fade-in 0.4s ease both', padding: '16px',
+    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14,
+    animation: 'fade-in 0.4s ease both', padding: '20px',
   },
-  centerLabel: { margin: 0, fontSize: 15, color: 'rgba(255,255,240,0.6)', fontStyle: 'italic', textAlign: 'center' },
-  centerSub: { margin: 0, fontSize: 13, color: 'rgba(255,255,240,0.4)' },
+  centerLabel: {
+    margin: 0, fontSize: 14, color: 'rgba(255,255,240,0.45)',
+    fontStyle: 'italic', textAlign: 'center', lineHeight: 1.6,
+  },
+  centerSub: { margin: 0, fontSize: 12, color: 'rgba(255,255,240,0.3)' },
   spinner: {
-    width: 36, height: 36, borderRadius: '50%',
-    border: '3px solid rgba(243,221,216,0.15)', borderTopColor: 'var(--cherry)',
-    animation: 'spin 0.9s linear infinite',
+    width: 32, height: 32, borderRadius: '50%',
+    border: '2px solid rgba(255,255,255,0.08)',
+    borderTopColor: '#9B111E',
+    animation: 'spin 0.8s linear infinite',
   },
   errorBanner: {
-    background: 'rgba(155,17,30,0.25)', border: '1px solid rgba(155,17,30,0.5)',
-    borderRadius: 10, padding: '10px 16px', fontSize: 13, color: 'var(--blush)',
-    maxWidth: 300, textAlign: 'center',
+    background: 'rgba(155,17,30,0.2)',
+    border: '1px solid rgba(155,17,30,0.4)',
+    borderRadius: 12, padding: '10px 16px', fontSize: 12,
+    color: 'rgba(243,160,168,0.9)',
+    maxWidth: 300, textAlign: 'center', lineHeight: 1.5,
   },
+  // Floating control bar — pill shape, frosted glass, pure black base
   floatBar: {
-    position: 'fixed', bottom: 14, left: '50%', transform: 'translateX(-50%)',
-    display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center',
-    background: 'rgba(74,8,17,0.88)', backdropFilter: 'blur(20px)',
-    border: '1px solid rgba(243,221,216,0.12)', borderRadius: 24,
-    padding: '8px 12px', boxShadow: '0 8px 40px rgba(0,0,0,0.5)', zIndex: 100,
+    position: 'fixed', bottom: 16, left: '50%', transform: 'translateX(-50%)',
+    display: 'flex', alignItems: 'center', gap: 6,
+    flexWrap: 'wrap', justifyContent: 'center',
+    background: 'rgba(8,0,8,0.9)',
+    backdropFilter: 'blur(24px)',
+    border: '1px solid rgba(255,255,255,0.08)',
+    borderRadius: 999,
+    padding: '8px 10px',
+    boxShadow: '0 0 0 1px rgba(155,17,30,0.15), 0 16px 48px rgba(0,0,0,0.7)',
+    zIndex: 100,
     maxWidth: 'calc(100vw - 24px)', boxSizing: 'border-box',
   },
   primaryBtn: {
-    display: 'flex', alignItems: 'center', gap: 6, padding: '10px 14px',
-    borderRadius: 28, fontSize: 13, fontWeight: 600, cursor: 'pointer',
-    transition: 'background 0.15s', color: 'var(--ivory)', flexShrink: 0,
+    display: 'flex', alignItems: 'center', gap: 6,
+    padding: '9px 16px',
+    borderRadius: 999, fontSize: 12, fontWeight: 600,
+    letterSpacing: '0.04em',
+    cursor: 'pointer', transition: 'background 0.15s, opacity 0.15s',
+    color: '#ffffff', flexShrink: 0,
   },
-  btnLabel: { fontSize: 13, fontWeight: 600 },
+  btnLabel: { fontSize: 12, fontWeight: 600, letterSpacing: '0.04em' },
 };
