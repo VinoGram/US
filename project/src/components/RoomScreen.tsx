@@ -2,6 +2,7 @@ import { useMemo, useEffect, useRef, useState, useCallback } from 'react';
 import { StreamAudio, MicMonitor } from '@/components/MediaStreamElement';
 import InviteLink from '@/components/InviteLink';
 import { useWatchRoom } from '@/hooks/useWatchRoom';
+import { bitrateForPeerCount } from '@/lib/webrtc';
 
 interface RoomScreenProps {
   roomCode: string;
@@ -458,6 +459,16 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
         </div>
       )}
 
+      {isHost && room.hostStats && (
+        <div style={s.statsBar}>
+          <span style={s.statItem}>↑ {room.hostStats.uploadKbps} kbps</span>
+          <span style={s.statItem}>{room.hostStats.peerCount} viewer{room.hostStats.peerCount !== 1 ? 's' : ''}</span>
+          <span style={s.statItem} title="Bitrate ceiling per viewer">
+            cap: {Math.round(bitrateForPeerCount(room.hostStats.peerCount) / 1000)}k
+          </span>
+        </div>
+      )}
+
       <main style={{ ...s.main, flexDirection: isMobile ? 'column' : 'row', padding: isMobile ? '0' : '12px' }}>
 
         {/* Video panel — right on desktop, top on mobile */}
@@ -689,6 +700,14 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', alignItems: 'center', gap: 10, padding: '6px 16px',
     background: 'rgba(243,221,216,0.04)', borderBottom: '1px solid rgba(243,221,216,0.07)',
     width: '100%', justifyContent: 'flex-end', boxSizing: 'border-box',
+  },
+  statsBar: {
+    display: 'flex', alignItems: 'center', gap: 14, padding: '4px 16px',
+    background: 'rgba(0,0,0,0.2)', borderBottom: '1px solid rgba(243,221,216,0.06)',
+    width: '100%', justifyContent: 'flex-end', boxSizing: 'border-box',
+  },
+  statItem: {
+    fontSize: 10, fontFamily: 'monospace', color: 'rgba(255,255,240,0.35)',
   },
   limitLabel: { fontSize: 11, color: 'rgba(255,255,240,0.4)', marginRight: 4 },
   limitBtn: {

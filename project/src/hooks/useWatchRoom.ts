@@ -3,7 +3,8 @@ import Peer, { type DataConnection, type MediaConnection } from 'peerjs';
 import {
   TRACK_SLOT, type TrackSlot, PEER_CONFIG,
   setSlotTrack, slotForReceiver, getSlotTransceiver, getScreenConstraints,
-  adaptBitrate, createPlaceholderStream,
+  adaptBitrate, applyBitrateCap, bitrateForPeerCount, createPlaceholderStream,
+  startHostStats, type HostStats,
 } from '@/lib/webrtc';
 import { saveHostToken, getHostToken } from '@/lib/session';
 
@@ -64,12 +65,17 @@ export function useWatchRoom(
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [roomLimit, setRoomLimit] = useState(initialLimit);
   const [toasts, setToasts] = useState<RoomToast[]>([]);
+  const [hostStats, setHostStats] = useState<HostStats | null>(null);
 
   const peerRef = useRef<Peer | null>(null);
   const myIdRef = useRef<string>('');
   const selfMetaRef = useRef<PresenceMeta>(DEFAULT_META);
   const isHostRef = useRef(false);
   const roomLimitRef = useRef(initialLimit);
+  // Live peer count ref — passed into adaptBitrate so the ceiling updates without restarting the loop
+  const peerCountRef = useRef(0);
+  // Map from peerId → stop-adapt cleanup fn, so we can stop it when the peer leaves
+  const adaptStopRef = useRef<Map<string, () => void>>(new Map());
 
   const localTracksRef = useRef<Record<TrackSlot, MediaStreamTrack | null>>({
     [TRACK_SLOT.screenVideo]: null,
@@ -99,6 +105,7 @@ export function useWatchRoom(
   const updatePeer = (id: string, patch: Partial<PeerState>) => {
     const prev = peersRef.current[id] ?? { dataConn: null, mediaConn: null, pc: null, meta: DEFAULT_META, tracks: {} };
     peersRef.current = { ...peersRef.current, [id]: { ...prev, ...patch } };
+    peerCountRef.current = Object.keys(peersRef.current).length;
     setPeers({ ...peersRef.current });
     // Expose PCs for on-screen debug panel
     (window as unknown as Record<string, unknown>).__debugPcs =
@@ -107,8 +114,17 @@ export function useWatchRoom(
 
   const removePeer = (id: string) => {
     if (!peersRef.current[id]) return;
+    // Stop the adapt loop for this peer before removing
+    adaptStopRef.current.get(id)?.();
+    adaptStopRef.current.delete(id);
+    // Close the underlying connections so ICE and encoders actually stop
+    const p = peersRef.current[id];
+    try { p.pc?.close(); } catch {}
+    try { p.mediaConn?.close(); } catch {}
+    try { p.dataConn?.close(); } catch {}
     const { [id]: _, ...rest } = peersRef.current;
     peersRef.current = rest;
+    peerCountRef.current = Object.keys(rest).length;
     setPeers({ ...rest });
   };
 
@@ -350,10 +366,16 @@ export function useWatchRoom(
           if (!isHostRef.current && n !== TRACK_SLOT.mic) return;
           if (track) setSlotTrack(pc, n, track);
         });
-        if (isHostRef.current && !stopAdapt) stopAdapt = adaptBitrate(pc);
+        if (isHostRef.current && !stopAdapt) {
+          // Apply initial cap immediately, then start adaptive loop
+          applyBitrateCap(pc, bitrateForPeerCount(peerCountRef.current));
+          stopAdapt = adaptBitrate(pc, peerCountRef);
+          adaptStopRef.current.set(peerId, stopAdapt);
+        }
       }
       if (s === 'disconnected' || s === 'failed' || s === 'closed') {
         stopAdapt?.(); stopAdapt = null;
+        adaptStopRef.current.delete(peerId);
       }
     });
     pc.addEventListener('track', (event) => {
@@ -489,10 +511,12 @@ export function useWatchRoom(
   const callPeer = useCallback((peerId: string) => {
     const peer = peerRef.current;
     if (!peer) return;
-    if (peersRef.current[peerId]?.mediaConn) return;
+    // Guard: skip if we already have a live (non-closed) media connection
+    const existing = peersRef.current[peerId];
+    if (existing?.mediaConn && existing.pc?.connectionState !== 'closed' && existing.pc?.connectionState !== 'failed') return;
     const mc = peer.call(peerId, createPlaceholderStream());
     if (mc) setupMediaConn(mc);
-    if (!peersRef.current[peerId]?.dataConn) {
+    if (!peersRef.current[peerId]?.dataConn?.open) {
       const dc = peer.connect(peerId, { reliable: true });
       setupDataConn(dc);
     }
@@ -654,6 +678,9 @@ export function useWatchRoom(
       try { activePeer?.destroy(); } catch {}
       activePeer = null;
       peerRef.current = null;
+      // Stop all adapt loops
+      adaptStopRef.current.forEach(stop => stop());
+      adaptStopRef.current.clear();
     };
     window.addEventListener('beforeunload', cleanup);
     window.addEventListener('pagehide', cleanup);
@@ -662,7 +689,9 @@ export function useWatchRoom(
       cleanup();
       window.removeEventListener('beforeunload', cleanup);
       window.removeEventListener('pagehide', cleanup);
-      Object.values(peersRef.current).forEach(p => { p.dataConn?.close(); p.mediaConn?.close(); });
+      Object.values(peersRef.current).forEach(p => { p.dataConn?.close(); p.mediaConn?.close(); try { p.pc?.close(); } catch {} });
+      adaptStopRef.current.forEach(stop => stop());
+      adaptStopRef.current.clear();
       Object.values(localTracksRef.current).forEach(t => t?.stop());
       localTracksRef.current = {
         [TRACK_SLOT.screenVideo]: null, [TRACK_SLOT.screenAudio]: null,
@@ -682,6 +711,18 @@ export function useWatchRoom(
       setParticipants([]); setRoomLimit(initialLimit); roomLimitRef.current = initialLimit;
     };
   }, [roomCode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Host stats ─────────────────────────────────────────────────────────
+  // Start stats collection once we're the host and have at least one peer.
+  // Re-runs whenever peer count changes.
+  useEffect(() => {
+    if (!isHost) return;
+    const stop = startHostStats(
+      () => Object.values(peersRef.current).map(p => p.pc).filter((pc): pc is RTCPeerConnection => !!pc),
+      setHostStats,
+    );
+    return stop;
+  }, [isHost]);
 
   // ── Derived media ──────────────────────────────────────────────────────
 
@@ -727,6 +768,6 @@ export function useWatchRoom(
     cameraOn: selfMeta.cameraOn, cameraVisible: selfMeta.cameraVisible,
     mediaError,
     startShare, stopShare, toggleMic, toggleCamera, toggleCameraVisible, setLimit,
-    doHandover,
+    doHandover, hostStats,
   };
 }

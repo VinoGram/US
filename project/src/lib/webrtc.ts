@@ -140,53 +140,57 @@ export function setSlotTrack(pc: RTCPeerConnection, slot: TrackSlot, track: Medi
     console.log('[webrtc] replaceTrack ok slot', slot, track?.kind ?? 'null');
   }).catch((err) =>
     console.warn('[watch] replaceTrack failed, slot', slot, err));
-  if (track?.kind === 'video') {
-    const params = transceiver.sender.getParameters();
-    if (params.encodings?.length) {
-      params.encodings[0].maxBitrate = isIOS() ? 150_000 : 200_000;
-      params.encodings[0].scaleResolutionDownBy = isIOS() ? 2 : 1;
-      transceiver.sender.setParameters(params).catch(() => {});
-    }
-  }
+  // Bitrate is managed by adaptBitrate; don't set it here to avoid races.
 }
 
-// Bitrate ladder: steps we move through as network improves/degrades
-const BITRATE_STEPS = isIOS()
-  ? [150_000, 250_000, 400_000]          // mobile: 150k → 250k → 400k
-  : [200_000, 400_000, 700_000, 1_000_000]; // desktop: 200k → 400k → 700k → 1M
+// Per-peer video bitrate ceiling based on total viewer count.
+// The host encodes N-1 independent streams; budget shrinks as N grows.
+export function bitrateForPeerCount(peerCount: number): number {
+  if (isIOS()) return 150_000;
+  // 2 peers → 700k, 4 peers → 400k, 6+ peers → 250k
+  if (peerCount <= 2) return 700_000;
+  if (peerCount <= 4) return 400_000;
+  return 250_000;
+}
 
-const SCALE_STEPS = isIOS() ? [2, 1.5, 1] : [1, 1, 1, 1];
+// Apply a hard bitrate cap to all video senders on a connection.
+export function applyBitrateCap(pc: RTCPeerConnection, maxBitrate: number) {
+  pc.getSenders().forEach(sender => {
+    if (sender.track?.kind !== 'video') return;
+    const params = sender.getParameters();
+    if (!params.encodings?.length) return;
+    params.encodings[0].maxBitrate = maxBitrate;
+    params.encodings[0].scaleResolutionDownBy = maxBitrate <= 250_000 ? 1.5 : 1;
+    sender.setParameters(params).catch(() => {});
+  });
+}
 
 // Starts adaptive bitrate polling on a peer connection.
+// peerCountRef: live ref so the ladder ceiling shrinks as more peers join.
 // Returns a cleanup function to stop it.
-export function adaptBitrate(pc: RTCPeerConnection): () => void {
+export function adaptBitrate(pc: RTCPeerConnection, peerCountRef: { current: number }): () => void {
   let stepIndex = 0;
   let prevPacketsLost = 0;
   let prevPacketsSent = 0;
-  let stableCount = 0; // consecutive stable intervals before stepping up
-
-  const applyStep = (index: number) => {
-    pc.getSenders().forEach(sender => {
-      if (sender.track?.kind !== 'video') return;
-      const params = sender.getParameters();
-      if (!params.encodings?.length) return;
-      params.encodings[0].maxBitrate = BITRATE_STEPS[index];
-      params.encodings[0].scaleResolutionDownBy = SCALE_STEPS[index];
-      sender.setParameters(params).catch(() => {});
-    });
-  };
+  let stableCount = 0;
 
   const poll = async () => {
+    if (pc.connectionState === 'closed' || pc.iceConnectionState === 'closed') return;
     const stats = await pc.getStats().catch(() => null);
     if (!stats) return;
 
+    const ceiling = bitrateForPeerCount(peerCountRef.current);
+    // Build a 3-step ladder below the ceiling
+    const steps = isIOS()
+      ? [100_000, 150_000, ceiling]
+      : [Math.round(ceiling * 0.35), Math.round(ceiling * 0.65), ceiling];
+
     let packetsLost = 0;
     let packetsSent = 0;
-
     stats.forEach((report) => {
       if (report.type === 'outbound-rtp' && report.kind === 'video') {
         packetsSent = report.packetsSent ?? 0;
-        packetsLost = report.retransmittedPacketsSent ?? 0; // proxy for loss
+        packetsLost = report.retransmittedPacketsSent ?? 0;
       }
       if (report.type === 'remote-inbound-rtp' && report.kind === 'video') {
         packetsLost = report.packetsLost ?? packetsLost;
@@ -197,27 +201,65 @@ export function adaptBitrate(pc: RTCPeerConnection): () => void {
     const lostDelta = packetsLost - prevPacketsLost;
     prevPacketsSent = packetsSent;
     prevPacketsLost = packetsLost;
-
     const lossRate = sentDelta > 0 ? lostDelta / sentDelta : 0;
 
+    // Clamp stepIndex to new ladder length in case ceiling shrank
+    stepIndex = Math.min(stepIndex, steps.length - 1);
+
     if (lossRate > 0.05) {
-      // >5% loss — step down immediately, reset stable counter
       stableCount = 0;
-      if (stepIndex > 0) {
-        stepIndex--;
-        applyStep(stepIndex);
-      }
+      if (stepIndex > 0) { stepIndex--; applyBitrateCap(pc, steps[stepIndex]); }
     } else {
-      // Network is stable — wait 3 consecutive clean intervals before stepping up
       stableCount++;
-      if (stableCount >= 3 && stepIndex < BITRATE_STEPS.length - 1) {
+      if (stableCount >= 3 && stepIndex < steps.length - 1) {
         stableCount = 0;
         stepIndex++;
-        applyStep(stepIndex);
+        applyBitrateCap(pc, steps[stepIndex]);
       }
     }
   };
 
   const interval = window.setInterval(poll, 3000);
+  return () => window.clearInterval(interval);
+}
+
+// ── Host stats ─────────────────────────────────────────────────────────────
+// Collects upload bytes and a decode-time proxy for CPU across all PCs.
+// Returns a cleanup function.
+
+export interface HostStats {
+  uploadKbps: number;   // total outbound kbps across all peers
+  peerCount: number;
+}
+
+export function startHostStats(
+  getPcs: () => RTCPeerConnection[],
+  onStats: (s: HostStats) => void,
+): () => void {
+  let prevBytes = 0;
+  let prevTime = performance.now();
+
+  const poll = async () => {
+    const pcs = getPcs().filter(pc => pc.connectionState !== 'closed');
+    if (pcs.length === 0) { onStats({ uploadKbps: 0, peerCount: 0 }); return; }
+
+    let totalBytes = 0;
+    await Promise.all(pcs.map(async pc => {
+      const stats = await pc.getStats().catch(() => null);
+      if (!stats) return;
+      stats.forEach(r => {
+        if (r.type === 'outbound-rtp') totalBytes += r.bytesSent ?? 0;
+      });
+    }));
+
+    const now = performance.now();
+    const dt = (now - prevTime) / 1000;
+    const kbps = dt > 0 ? Math.round(((totalBytes - prevBytes) * 8) / dt / 1000) : 0;
+    prevBytes = totalBytes;
+    prevTime = now;
+    onStats({ uploadKbps: Math.max(0, kbps), peerCount: pcs.length });
+  };
+
+  const interval = window.setInterval(poll, 2000);
   return () => window.clearInterval(interval);
 }

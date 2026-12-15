@@ -64,18 +64,23 @@ export default function LandingScreen({ onEnter, errorMessage, prefilledCode }: 
 
   return (
     <div style={s.page}>
-      <div style={s.ring1} aria-hidden />
-      <div style={s.ring2} aria-hidden />
+      {/* Ambient glow blobs */}
+      <div style={s.glowLeft} aria-hidden />
+      <div style={s.glowRight} aria-hidden />
 
+      {/* Hero text — always visible behind/above the card */}
+      <div style={s.hero}>
+        <p style={s.heroTagline}>A private room for the people who matter.</p>
+        <h1 style={s.heroHeadline}>JUST<br />US.</h1>
+        <p style={s.heroSub}>No accounts. No recordings. No strangers.<br />One link, one room, the people you choose.</p>
+      </div>
+
+      {/* Floating form card */}
       <main style={s.card} ref={cardRef}>
         <div style={s.wordmarkWrap}>
           <img src="/Asset/icon.png" alt="US" style={s.logo} />
-          <p style={s.tagline}>A private room for the people who matter.</p>
         </div>
 
-        <div style={s.divider} />
-
-        {/* External error (e.g. name taken, server gone) */}
         {errorMessage && (
           <div style={s.externalError} role="alert">{errorMessage}</div>
         )}
@@ -97,7 +102,8 @@ export default function LandingScreen({ onEnter, errorMessage, prefilledCode }: 
             />
             {nameError && <p style={s.errorMsg} role="alert">{nameError}</p>}
             <button type="submit" style={s.btnPrimary}>
-              Continue <Arrow />
+              <span style={s.btnArrow}><Arrow /></span>
+              Continue
             </button>
           </form>
         )}
@@ -118,7 +124,8 @@ export default function LandingScreen({ onEnter, errorMessage, prefilledCode }: 
               </div>
             </div>
             <button style={s.btnPrimary} onClick={handleCreate}>
-              Create a room <Arrow />
+              <span style={s.btnArrow}><Arrow /></span>
+              Create a room
             </button>
             <button style={s.btnSecondary} onClick={() => setMode('join')}>
               Join with a code
@@ -147,7 +154,8 @@ export default function LandingScreen({ onEnter, errorMessage, prefilledCode }: 
             />
             {joinError && <p style={s.errorMsg} role="alert">{joinError}</p>}
             <button type="submit" style={s.btnPrimary}>
-              Join room <Arrow />
+              <span style={s.btnArrow}><Arrow /></span>
+              Join room
             </button>
             <button type="button" style={s.btnGhost} onClick={() => { setMode('idle'); setJoinError(null); setJoinCode(''); }}>
               ← Back
@@ -163,100 +171,160 @@ export default function LandingScreen({ onEnter, errorMessage, prefilledCode }: 
 
 function Arrow() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden style={{ marginLeft: 8 }}>
-      <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
+      <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
 
 const s: Record<string, React.CSSProperties> = {
   page: {
-    minHeight: '100vh', background: 'var(--ivory)',
+    minHeight: '100dvh',
+    background: '#0a0005',
     display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
     padding: '24px 16px', position: 'relative', overflow: 'hidden',
   },
-  ring1: {
-    position: 'absolute', width: 600, height: 600, borderRadius: '50%',
-    border: '1px solid rgba(155,17,30,0.08)', top: '50%', left: '50%',
-    transform: 'translate(-50%, -50%)', pointerEvents: 'none',
+
+  // Ambient red/crimson glow blobs mimicking the image's lighting
+  glowLeft: {
+    position: 'absolute', width: 520, height: 520, borderRadius: '50%',
+    background: 'radial-gradient(circle, rgba(155,17,30,0.28) 0%, transparent 70%)',
+    top: '30%', left: '-10%', pointerEvents: 'none', filter: 'blur(40px)',
   },
-  ring2: {
-    position: 'absolute', width: 900, height: 900, borderRadius: '50%',
-    border: '1px solid rgba(155,17,30,0.05)', top: '50%', left: '50%',
-    transform: 'translate(-50%, -50%)', pointerEvents: 'none',
+  glowRight: {
+    position: 'absolute', width: 420, height: 420, borderRadius: '50%',
+    background: 'radial-gradient(circle, rgba(180,20,40,0.18) 0%, transparent 70%)',
+    top: '20%', right: '-8%', pointerEvents: 'none', filter: 'blur(50px)',
   },
+
+  // Hero text block — sits above the card
+  hero: {
+    width: '100%', maxWidth: 560, textAlign: 'center',
+    marginBottom: 32, zIndex: 1, position: 'relative',
+  },
+  heroTagline: {
+    margin: '0 0 10px',
+    fontFamily: "'Playfair Display', Georgia, serif",
+    fontStyle: 'italic', fontSize: 15, fontWeight: 400,
+    color: '#c0394a', letterSpacing: '0.01em',
+  },
+  heroHeadline: {
+    margin: '0 0 14px',
+    fontFamily: "'Inter', 'Segoe UI', system-ui, sans-serif",
+    fontWeight: 900, fontSize: 'clamp(52px, 12vw, 96px)',
+    lineHeight: 0.95, letterSpacing: '-0.02em',
+    color: '#ffffff', textTransform: 'uppercase',
+  },
+  heroSub: {
+    margin: 0, fontSize: 14, lineHeight: 1.65,
+    color: 'rgba(255,255,240,0.45)', maxWidth: 380, marginInline: 'auto',
+  },
+
+  // Form card
   card: {
-    position: 'relative', background: 'var(--cherry-deep)', color: 'var(--ivory)',
-    borderRadius: 28, padding: '48px 40px', width: '100%', maxWidth: 420,
-    boxShadow: '0 32px 80px rgba(155,17,30,0.25), 0 0 0 1px rgba(155,17,30,0.2)',
+    position: 'relative', zIndex: 2,
+    background: 'rgba(20,4,10,0.82)',
+    backdropFilter: 'blur(24px)',
+    border: '1px solid rgba(155,17,30,0.35)',
+    borderRadius: 24, padding: '36px 32px',
+    width: '100%', maxWidth: 400,
+    boxShadow: '0 0 0 1px rgba(155,17,30,0.15), 0 32px 80px rgba(0,0,0,0.7)',
     animation: 'fade-in 0.4s ease both',
   },
-  wordmarkWrap: { textAlign: 'center', marginBottom: 0 },
+  wordmarkWrap: { textAlign: 'center', marginBottom: 20 },
   logo: {
-    height: 120, width: 'auto', display: 'block', margin: '0 auto',
-    filter: 'drop-shadow(0 4px 16px rgba(155,17,30,0.35))',
+    height: 64, width: 'auto', display: 'block', margin: '0 auto',
+    filter: 'drop-shadow(0 2px 12px rgba(155,17,30,0.5))',
   },
-  tagline: { margin: '12px 0 0', fontSize: 15, color: 'var(--blush)', opacity: 0.8, fontStyle: 'italic', lineHeight: 1.5 },
-  divider: { height: 1, background: 'rgba(243,221,216,0.15)', margin: '32px 0' },
+
   externalError: {
     background: 'rgba(155,17,30,0.25)', border: '1px solid rgba(155,17,30,0.5)',
-    borderRadius: 12, padding: '10px 16px', fontSize: 13, color: 'var(--blush)',
+    borderRadius: 10, padding: '10px 14px', fontSize: 13, color: '#f3a0a8',
     marginBottom: 16, textAlign: 'center',
   },
-  actions: { display: 'flex', flexDirection: 'column', gap: 12 },
+
+  actions: { display: 'flex', flexDirection: 'column', gap: 10 },
   nameRow: {
     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-    padding: '8px 14px', background: 'rgba(243,221,216,0.06)',
-    borderRadius: 12, border: '1px solid rgba(243,221,216,0.12)',
+    padding: '8px 14px', background: 'rgba(243,221,216,0.05)',
+    borderRadius: 10, border: '1px solid rgba(243,221,216,0.1)',
   },
-  nameDisplay: { fontSize: 14, color: 'var(--ivory)', fontWeight: 600 },
+  nameDisplay: { fontSize: 14, color: '#fffff0', fontWeight: 600 },
   changeNameBtn: {
-    background: 'none', border: 'none', color: 'var(--blush)', fontSize: 12,
-    cursor: 'pointer', opacity: 0.7, padding: 0,
+    background: 'none', border: 'none', color: '#c0394a', fontSize: 12,
+    cursor: 'pointer', opacity: 0.8, padding: 0,
   },
   limitRow: {
     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-    padding: '10px 14px', background: 'rgba(243,221,216,0.06)',
-    borderRadius: 12, border: '1px solid rgba(243,221,216,0.12)',
+    padding: '10px 14px', background: 'rgba(243,221,216,0.05)',
+    borderRadius: 10, border: '1px solid rgba(243,221,216,0.1)',
   },
-  limitLabel: { fontSize: 13, color: 'rgba(255,255,240,0.55)' },
+  limitLabel: { fontSize: 13, color: 'rgba(255,255,240,0.5)' },
   limitControl: { display: 'flex', alignItems: 'center', gap: 10 },
   limitBtn: {
-    width: 28, height: 28, borderRadius: '50%', border: '1px solid rgba(243,221,216,0.2)',
-    background: 'rgba(243,221,216,0.08)', color: 'var(--ivory)', fontSize: 16,
+    width: 26, height: 26, borderRadius: '50%',
+    border: '1px solid rgba(243,221,216,0.18)',
+    background: 'rgba(243,221,216,0.07)', color: '#fffff0', fontSize: 16,
     cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1,
   },
-  limitVal: { fontSize: 15, color: 'var(--ivory)', minWidth: 20, textAlign: 'center' as const },
+  limitVal: { fontSize: 15, color: '#fffff0', minWidth: 20, textAlign: 'center' as const },
+
   form: { display: 'flex', flexDirection: 'column', gap: 12 },
-  label: { fontSize: 13, fontWeight: 600, color: 'var(--blush)', letterSpacing: '0.04em', textTransform: 'uppercase' },
+  label: {
+    fontSize: 11, fontWeight: 700, color: '#c0394a',
+    letterSpacing: '0.1em', textTransform: 'uppercase',
+  },
   nameInput: {
-    padding: '14px 16px', fontSize: 18, background: 'rgba(243,221,216,0.08)',
-    border: '2px solid rgba(243,221,216,0.2)', borderRadius: 14, color: 'var(--ivory)',
+    padding: '13px 16px', fontSize: 17,
+    background: 'rgba(255,255,255,0.05)',
+    border: '1px solid rgba(243,221,216,0.18)',
+    borderRadius: 12, color: '#fffff0',
     outline: 'none', transition: 'border-color 0.15s', width: '100%',
   },
   input: {
-    padding: '14px 16px', fontSize: 22, fontFamily: 'monospace', letterSpacing: '0.35em',
-    textTransform: 'uppercase', textAlign: 'center', background: 'rgba(243,221,216,0.08)',
-    border: '2px solid rgba(243,221,216,0.2)', borderRadius: 14, color: 'var(--ivory)',
+    padding: '13px 16px', fontSize: 22, fontFamily: 'monospace',
+    letterSpacing: '0.35em', textTransform: 'uppercase', textAlign: 'center',
+    background: 'rgba(255,255,255,0.05)',
+    border: '1px solid rgba(243,221,216,0.18)',
+    borderRadius: 12, color: '#fffff0',
     outline: 'none', transition: 'border-color 0.15s', width: '100%',
   },
-  inputError: { borderColor: 'var(--cherry)' },
-  errorMsg: { margin: 0, fontSize: 13, color: 'var(--cherry)', fontWeight: 500 },
+  inputError: { borderColor: '#9B111E' },
+  errorMsg: { margin: 0, fontSize: 12, color: '#f87171', fontWeight: 500 },
+
+  // Pill button matching the reference: white circle arrow + label
   btnPrimary: {
+    display: 'flex', alignItems: 'center', gap: 12,
+    padding: '6px 20px 6px 6px',
+    background: '#9B111E', color: '#ffffff',
+    border: 'none', borderRadius: 999, fontSize: 13, fontWeight: 700,
+    letterSpacing: '0.08em', textTransform: 'uppercase',
+    cursor: 'pointer', transition: 'background 0.15s',
+    width: '100%', justifyContent: 'center',
+  },
+  btnArrow: {
+    width: 34, height: 34, borderRadius: '50%',
+    background: 'rgba(255,255,255,0.18)',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    padding: '15px 24px', background: 'var(--cherry)', color: 'var(--ivory)',
-    border: 'none', borderRadius: 14, fontSize: 16, fontWeight: 600,
-    cursor: 'pointer', transition: 'background 0.15s, transform 0.1s', width: '100%',
+    flexShrink: 0,
   },
   btnSecondary: {
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    padding: '15px 24px', background: 'transparent', color: 'var(--ivory)',
-    border: '2px solid rgba(243,221,216,0.25)', borderRadius: 14, fontSize: 16, fontWeight: 600,
-    cursor: 'pointer', transition: 'background 0.15s, transform 0.1s', width: '100%',
+    padding: '13px 24px',
+    background: 'transparent', color: 'rgba(255,255,240,0.7)',
+    border: '1px solid rgba(243,221,216,0.2)',
+    borderRadius: 999, fontSize: 13, fontWeight: 600,
+    letterSpacing: '0.05em',
+    cursor: 'pointer', transition: 'border-color 0.15s', width: '100%',
   },
   btnGhost: {
-    background: 'none', border: 'none', color: 'var(--blush)', opacity: 0.6,
-    fontSize: 14, cursor: 'pointer', padding: '8px 0', textAlign: 'center',
+    background: 'none', border: 'none', color: 'rgba(255,255,240,0.4)',
+    fontSize: 13, cursor: 'pointer', padding: '8px 0', textAlign: 'center',
   },
-  footer: { marginTop: 24, fontSize: 12, color: 'rgba(74,8,17,0.45)', textAlign: 'center' },
+
+  footer: {
+    marginTop: 20, fontSize: 11,
+    color: 'rgba(255,255,240,0.2)', textAlign: 'center',
+    position: 'relative', zIndex: 1,
+  },
 };
