@@ -88,7 +88,7 @@ export default function LandingScreen({ onEnter, errorMessage, prefilledCode }: 
           <p style={s.heroSub}>No accounts. No recordings. No strangers.<br />One link, one room, the people you choose.</p>
         </div>
 
-          <main style={s.card} ref={cardRef}>
+        <main style={s.card} ref={cardRef}>
             <div style={s.wordmarkWrap}>
               <img src="/Asset/icon.png" alt="US" style={s.logo} />
             </div>
@@ -171,10 +171,9 @@ export default function LandingScreen({ onEnter, errorMessage, prefilledCode }: 
                 </button>
               </form>
             )}
-          </main>
+        </main>
 
-          <p style={s.footer}>No account needed. No data stored.</p>
-        </div>
+        <p style={s.footer}>No account needed. No data stored.</p>
       </div>
     </div>
   );
@@ -217,6 +216,20 @@ function IconRain() {
   const lastAcc = useRef({ x: 0, y: 0, t: 0 });
   const [motionGranted, setMotionGranted] = useState(!isIOS);
 
+  useEffect(() => {
+    const styleEl = document.createElement('style');
+    styleEl.textContent = FLOATERS.map(f =>
+      '@keyframes float-' + f.id + '{' +
+      '0%{transform:translate(0px,0px) rotate(0deg)}' +
+      '33%{transform:translate(' + f.tx1 + 'px,' + f.ty1 + 'px) rotate(' + (f.rot * 0.5) + 'deg)}' +
+      '66%{transform:translate(' + f.tx2 + 'px,' + f.ty2 + 'px) rotate(' + f.rot + 'deg)}' +
+      '100%{transform:translate(0px,0px) rotate(0deg)}' +
+      '}'
+    ).join('');
+    document.head.appendChild(styleEl);
+    return () => { document.head.removeChild(styleEl); };
+  }, []);
+
   const scatter = () => {
     refsMap.current.forEach(el => {
       if (!el) return;
@@ -224,10 +237,10 @@ function IconRain() {
       const by = (Math.random() - 0.5) * 200;
       const rot = (Math.random() - 0.5) * 60;
       el.style.transition = 'transform 0.15s ease-out';
-      el.style.transform = `translate(${bx}px, ${by}px) rotate(${rot}deg) scale(1.15)`;
+      el.style.transform = 'translate(' + bx + 'px,' + by + 'px) rotate(' + rot + 'deg) scale(1.15)';
       setTimeout(() => {
         if (!el) return;
-        el.style.transition = 'transform 1.2s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+        el.style.transition = 'transform 1.2s cubic-bezier(0.25,0.46,0.45,0.94)';
         el.style.transform = '';
       }, 150);
     });
@@ -276,16 +289,6 @@ function IconRain() {
           🌀 Enable shake
         </button>
       )}
-      <style>{`
-        ${FLOATERS.map(f => `
-          @keyframes float-${f.id} {
-            0%   { transform: translate(0px, 0px) rotate(0deg); }
-            33%  { transform: translate(${f.tx1}px, ${f.ty1}px) rotate(${f.rot * 0.5}deg); }
-            66%  { transform: translate(${f.tx2}px, ${f.ty2}px) rotate(${f.rot}deg); }
-            100% { transform: translate(0px, 0px) rotate(0deg); }
-          }
-        `).join('')}
-      `}</style>
       {FLOATERS.map((f, i) => (
         <div
           key={f.id}
@@ -297,17 +300,12 @@ function IconRain() {
             width: f.size,
             height: f.size,
             opacity: f.opacity,
-            animation: `float-${f.id} ${f.duration}s ${f.delay}s ease-in-out infinite`,
+            animation: 'float-' + f.id + ' ' + f.duration + 's ' + f.delay + 's ease-in-out infinite',
             willChange: 'transform',
           }}
         >
-          <img
-            src={f.src}
-            alt=""
-            width={f.size}
-            height={f.size}
-            style={{ objectFit: 'contain', display: 'block', borderRadius: 10 }}
-          />
+          <img src={f.src} alt="" width={f.size} height={f.size}
+            style={{ objectFit: 'contain', display: 'block', borderRadius: 10 }} />
         </div>
       ))}
     </div>
