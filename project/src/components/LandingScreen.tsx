@@ -182,24 +182,20 @@ function Arrow() {
 
 // ── Streaming icon rain ────────────────────────────────────────────────────
 
-const ICONS = [
-  { key: 'netflix',    color: '#E50914', svg: <svg viewBox="0 0 24 24" width="64" height="64" fill="#E50914"><path d="M5 3h3.5l3.5 9.5V3H15v18h-3.3L8 11.2V21H5V3z"/></svg> },
-  { key: 'youtube',   color: '#FF0000', svg: <svg viewBox="0 0 24 24" width="64" height="64" fill="#FF0000"><path d="M23 7s-.3-2-1.2-2.7c-1.1-1.2-2.4-1.2-3-1.3C16.2 3 12 3 12 3s-4.2 0-6.8.2c-.6.1-1.9.1-3 1.3C1.3 5 1 7 1 7S.7 9.2.7 11.5v2.1C.7 16 1 18 1 18s.3 2 1.2 2.7c1.1 1.2 2.6 1.1 3.3 1.2C7.6 22 12 22 12 22s4.2 0 6.8-.2c.6-.1 1.9-.1 3-1.3.9-.7 1.2-2.7 1.2-2.7s.3-2.2.3-4.4v-2.1C23.3 9.2 23 7 23 7zM9.7 15.5V8.4l6.6 3.6-6.6 3.5z"/></svg> },
-  { key: 'twitch',    color: '#9146FF', svg: <svg viewBox="0 0 24 24" width="64" height="64" fill="#9146FF"><path d="M11.6 5.9h1.5v4.3h-1.5zm3.9 0H17v4.3h-1.5zM7 2L3.4 5.6v12.9h4.3V22l3.6-3.6h2.9l6.4-6.4V2H7zm12.1 9.3l-2.9 2.9h-2.9l-2.5 2.5v-2.5H7.7V3.4h11.4v7.9z"/></svg> },
-  { key: 'spotify',   color: '#1DB954', svg: <svg viewBox="0 0 24 24" width="64" height="64" fill="#1DB954"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.6 14.7c-.2.3-.6.4-1 .2-2.6-1.6-5.9-2-9.8-1.1-.4.1-.7-.2-.8-.5-.1-.4.2-.7.5-.8 4.2-.9 7.9-.5 10.8 1.2.4.2.5.6.3 1zm1.2-2.8c-.2.4-.7.5-1.1.3-3-1.8-7.5-2.3-11-1.3-.4.1-.9-.1-1-.5-.1-.4.1-.9.5-1 4-.1 9 .5 12.4 1.5.4.1.6.6.2 1zm.1-2.9c-3.6-2.1-9.5-2.3-12.9-1.3-.5.2-1.1-.1-1.3-.6-.2-.5.1-1.1.6-1.3 3.9-1.2 10.4-.9 14.5 1.5.5.3.6.9.3 1.4-.3.4-.9.6-1.2.3z"/></svg> },
-  { key: 'disney',    color: '#113CCF', svg: <svg viewBox="0 0 24 24" width="64" height="64" fill="#113CCF"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm3.5 14.5l-4-2.3-4 2.3 1.1-4.6-3.6-3.1 4.7-.4L12 4.5l1.8 4.4 4.7.4-3.6 3.1 1.6 4.6z"/></svg> },
-  { key: 'prime',     color: '#00A8E1', svg: <svg viewBox="0 0 24 24" width="64" height="64" fill="#00A8E1"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg> },
-  { key: 'appletv',   color: '#ffffff', svg: <svg viewBox="0 0 24 24" width="64" height="64" fill="#ffffff"><path d="M18.7 19.5c-.8 1.2-1.7 2.5-3 2.5-1.4 0-1.8-.8-3.3-.8-1.5 0-2 .8-3.3.8-1.3 0-2.3-1.3-3.1-2.5C4.2 17 2.9 12.5 4.7 9.4c.9-1.5 2.4-2.5 4.1-2.5 1.3 0 2.5.9 3.3.9.8 0 2.3-1.1 3.8-.9.6 0 2.5.3 3.6 2-.1.1-2.2 1.3-2.2 3.8.1 3 2.7 4 2.7 4-.1.1-.4 1.4-1.3 2.8zM13 3.5c.7-.8 1.9-1.5 2.9-1.5.1 1.2-.3 2.4-1 3.2-.7.8-1.8 1.5-3 1.4-.1-1.1.4-2.3 1.1-3.1z"/></svg> },
-  { key: 'hbo',       color: '#B535F6', svg: <svg viewBox="0 0 24 24" width="64" height="64" fill="#B535F6"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v3h2V8h2v8h-2v-3h-2v3z"/></svg> },
-  { key: 'hulu',      color: '#1CE783', svg: <svg viewBox="0 0 24 24" width="64" height="64" fill="#1CE783"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 13H9V9h2v2.5c0 .8.7 1.5 1.5 1.5s1.5-.7 1.5-1.5V9h2v6h-2v-2.5c0-.8-.7-1.5-1.5-1.5S11 11.7 11 12.5V15z"/></svg> },
-  { key: 'crunchyroll', color: '#F47521', svg: <svg viewBox="0 0 24 24" width="64" height="64" fill="#F47521"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.4 0-8-3.6-8-8s3.6-8 8-8 8 3.6 8 8-3.6 8-8 8zm-1-13v6l5-3-5-3z"/></svg> },
-  { key: 'paramount', color: '#0064FF', svg: <svg viewBox="0 0 24 24" width="64" height="64" fill="#0064FF"><path d="M12 2L2 19h20L12 2zm0 3.5L19.5 17h-15L12 5.5z"/></svg> },
-  { key: 'peacock',   color: '#F5A623', svg: <svg viewBox="0 0 24 24" width="64" height="64" fill="#F5A623"><path d="M12 2a5 5 0 100 10A5 5 0 0012 2zm0 2a3 3 0 110 6 3 3 0 010-6zm-7 9c0 3.9 3.1 7 7 7s7-3.1 7-7H5z"/></svg> },
+// Place your icon images in /public/icons/
+// Expected filenames: netflix.png, youtube.png, twitch.png, spotify.png,
+// disney.png, prime.png, appletv.png, hbo.png, hulu.png, crunchyroll.png,
+// paramount.png, peacock.png
+
+const ICON_FILES = [
+  'netflix', 'youtube', 'Tubi', 'spotify',
+  'disney', 'prime', 'appletv', 'hbo',
+  'hulu', 'crunchyroll', 'paramount', 'peacock',
 ];
 
 const COLS = Array.from({ length: 24 }, (_, i) => ({
   id: i,
-  icon: ICONS[i % ICONS.length],
+  src: `/icons/${ICON_FILES[i % ICON_FILES.length]}.jpg`,
   x: (i / 24) * 98 + 1,
   size: 52 + Math.floor(Math.random() * 24),
   duration: 2 + Math.random() * 2,
@@ -228,9 +224,7 @@ function IconRain() {
             opacity: 0.9,
           }}
         >
-          <div style={{ width: col.size, height: col.size }}>
-            {col.icon.svg}
-          </div>
+          <img src={col.src} alt="" width={col.size} height={col.size} style={{ objectFit: 'contain', display: 'block' }} />
         </div>
       ))}
     </div>
