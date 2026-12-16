@@ -401,6 +401,21 @@ export function useWatchRoom(
         mixerRef.current.setTrack(peerId, event.track);
         event.track.addEventListener('ended', () => mixerRef.current?.setTrack(peerId, null));
       }
+      // Host: relay guest camera track to all other guests
+      if (isHostRef.current && slot === TRACK_SLOT.camera) {
+        registryRef.current.forEach((entry) => {
+          if (entry.peerId === peerId) return; // don't send back to sender
+          const otherPc = peersRef.current[entry.peerId]?.pc;
+          if (otherPc) setSlotTrack(otherPc, TRACK_SLOT.camera, event.track);
+        });
+        event.track.addEventListener('ended', () => {
+          registryRef.current.forEach((entry) => {
+            if (entry.peerId === peerId) return;
+            const otherPc = peersRef.current[entry.peerId]?.pc;
+            if (otherPc) setSlotTrack(otherPc, TRACK_SLOT.camera, null);
+          });
+        });
+      }
     });
   };
 
@@ -651,15 +666,20 @@ export function useWatchRoom(
           const mixTrack = mixerRef.current?.addPeer(guestPeerId);
           const mc = peer.call(guestPeerId, createPlaceholderStream());
           if (mc) setupMediaConn(mc);
-          // Once the PC is wired, push the mix track into slot mic for this guest
-          if (mixTrack) {
-            const pushMix = () => {
-              const pc = peersRef.current[guestPeerId]?.pc;
-              if (pc) { setSlotTrack(pc, TRACK_SLOT.mic, mixTrack); }
-              else { setTimeout(pushMix, 100); }
-            };
-            pushMix();
-          }
+          // Once the PC is wired, push the mix track + any existing camera tracks to the new guest
+          const pushTracksToNewGuest = () => {
+            const pc = peersRef.current[guestPeerId]?.pc;
+            if (!pc) { setTimeout(pushTracksToNewGuest, 100); return; }
+            if (mixTrack) setSlotTrack(pc, TRACK_SLOT.mic, mixTrack);
+            // Push existing guest cameras to the new guest
+            registryRef.current.forEach((entry) => {
+              if (entry.peerId === guestPeerId) return;
+              const camTrack = peersRef.current[entry.peerId]?.tracks[TRACK_SLOT.camera];
+              if (camTrack) setSlotTrack(pc, TRACK_SLOT.camera, camTrack);
+            });
+            // Also push new guest's camera to all existing guests once it arrives
+          };
+          pushTracksToNewGuest();
         };
 
         conn.on('data', onHello);

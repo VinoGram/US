@@ -16,13 +16,6 @@ interface RoomScreenProps {
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
-function circlePositions(n: number, r: number): { x: number; y: number }[] {
-  return Array.from({ length: n }, (_, i) => {
-    const angle = (Math.PI / 2) + (2 * Math.PI * i) / n;
-    return { x: Math.cos(angle) * r, y: Math.sin(angle) * r };
-  });
-}
-
 function peerHue(id: string): number {
   let h = 0;
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) & 0xffff;
@@ -397,23 +390,23 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
     }
   }, [room.status, roomCode, onError]);
 
-  const speakingCount = useMemo(() => room.micStreams.length, [room.micStreams]);
-
   const allAvatars = useMemo(() => {
-    return room.participants.map((p, i) => {
+    // Build a peerId→cameraFeed map from peers state directly
+    const peerIdList = Object.keys(room.participants.reduce((acc, p) => ({ ...acc, [p.sessionId]: true }), {} as Record<string, boolean>));
+    void peerIdList;
+    return room.participants.map((p) => {
       const isSelf = p.sessionId === sessionId;
-      const peerCameraFeed = !isSelf
-        ? room.cameraFeeds.find((_, fi) => {
-            const nonSelfIdx = room.participants.filter(x => x.sessionId !== sessionId).indexOf(p);
-            return fi === nonSelfIdx;
-          })
-        : null;
+      // For self: use local camera stream. For others: find their camera feed by sessionId match.
+      // cameraFeeds are ordered by participants (non-self), so map by index among non-self participants.
+      const nonSelfParticipants = room.participants.filter(x => x.sessionId !== sessionId);
+      const nonSelfIdx = nonSelfParticipants.findIndex(x => x.sessionId === p.sessionId);
+      const peerCameraFeed = !isSelf ? room.cameraFeeds[nonSelfIdx] : undefined;
       return {
         id: p.sessionId,
         name: p.name,
         hue: peerHue(p.sessionId),
-        speaking: isSelf ? room.micOn : i < speakingCount,
-        muted: isSelf ? !room.micOn : i >= speakingCount,
+        speaking: isSelf ? room.micOn : false,
+        muted: isSelf ? !room.micOn : false,
         cameraStream: isSelf
           ? (room.cameraOn ? room.localCameraStream : null)
           : (peerCameraFeed?.visible ? peerCameraFeed.stream : null),
@@ -421,14 +414,11 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
         isHost: p.isHost,
       };
     });
-  }, [room.participants, sessionId, room.isHost, room.micOn, room.cameraOn,
-      room.localCameraStream, room.cameraFeeds, speakingCount]);
+  }, [room.participants, sessionId, room.micOn, room.cameraOn,
+      room.localCameraStream, room.cameraFeeds]);
 
-  const total = allAvatars.length;
-  const RADIUS = Math.min(80 + total * 10, 160);
-  const AVATAR_SIZE = isMobile ? (total <= 3 ? 60 : 48) : (total <= 3 ? 76 : total <= 5 ? 64 : 54);
-  const STAGE = (RADIUS + AVATAR_SIZE / 2 + 20) * 2;
-  const positions = circlePositions(total, RADIUS);
+  const anyCamera = allAvatars.some(av => !!av.cameraStream);
+  const camCount = allAvatars.filter(av => !!av.cameraStream).length;
 
   const showVideoPanel = connected;
   const isSharing = isHost ? room.isSharing : room.partnerSharing;
@@ -509,7 +499,7 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
         <div style={{
           ...s.leftPanel,
           order: isMobile ? 1 : 0,
-          width: isMobile ? '100%' : (showVideoPanel ? 260 : '100%'),
+          width: isMobile ? '100%' : (showVideoPanel ? (anyCamera ? 360 : 260) : '100%'),
           padding: isMobile ? '12px 16px' : '12px 10px',
           borderRight: isMobile ? 'none' : '1px solid rgba(255,255,255,0.05)',
           borderTop: isMobile && showVideoPanel ? '1px solid rgba(255,255,255,0.05)' : 'none',
@@ -534,42 +524,55 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
           )}
 
           {connected && allAvatars.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, width: '100%' }}>
-              <div
-                style={{
-                  position: 'relative',
-                  width: Math.min(STAGE, isMobile ? winW - 48 : 230),
-                  height: Math.min(STAGE, isMobile ? winW - 48 : 230),
-                }}
-                aria-label="Participants"
-              >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%' }}>
+              {/* Camera grid — shown when anyone has camera on */}
+              {anyCamera && (
                 <div style={{
-                  position: 'absolute', inset: 0, borderRadius: '50%',
-                  border: '1px solid rgba(243,221,216,0.1)', margin: AVATAR_SIZE / 2 + 6,
-                }} aria-hidden />
-                {allAvatars.map((av, i) => {
-                  const stageSize = Math.min(STAGE, isMobile ? winW - 48 : 230);
-                  const scale = stageSize / STAGE;
-                  const pos = positions[i];
-                  const cx = STAGE / 2 + pos.x;
-                  const cy = STAGE / 2 + pos.y;
+                  display: 'grid',
+                  gridTemplateColumns: camCount === 1 ? '1fr' : '1fr 1fr',
+                  gap: 8, width: '100%',
+                }}>
+                  {allAvatars.filter(av => av.cameraStream).map(av => (
+                    <div key={av.id} style={{
+                      position: 'relative', borderRadius: 14, overflow: 'hidden',
+                      aspectRatio: '4/3',
+                      background: '#000',
+                      border: av.speaking ? '2px solid var(--cherry)' : '2px solid rgba(255,255,255,0.08)',
+                      boxShadow: av.speaking ? '0 0 0 3px rgba(155,17,30,0.3)' : 'none',
+                    }}>
+                      <CameraThumb stream={av.cameraStream!} />
+                      <div style={{
+                        position: 'absolute', bottom: 6, left: 8,
+                        fontSize: 10, fontWeight: 600, color: '#fff',
+                        textShadow: '0 1px 4px rgba(0,0,0,0.8)',
+                        letterSpacing: '0.03em',
+                      }}>
+                        {av.isSelf ? 'You' : av.name}
+                        {av.isHost ? ' · Host' : ''}
+                      </div>
+                      {av.muted && (
+                        <div style={{ position: 'absolute', top: 6, right: 6, width: 18, height: 18, borderRadius: '50%', background: 'rgba(74,8,17,0.9)', border: '1px solid rgba(243,221,216,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <MicOffIcon size={10} />
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Avatar row for participants without camera */}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>
+                {allAvatars.filter(av => !av.cameraStream).map(av => {
                   const sublabels = [av.isSelf ? 'You' : null, av.isHost ? 'Host' : null].filter(Boolean).join(' · ') || undefined;
                   return (
-                    <div key={av.id} style={{
-                      position: 'absolute',
-                      left: (cx - AVATAR_SIZE / 2) * scale,
-                      top: (cy - AVATAR_SIZE / 2) * scale,
-                      width: AVATAR_SIZE * scale,
-                      height: AVATAR_SIZE * scale,
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    }}>
-                      <Avatar
-                        label={av.isSelf ? 'ME' : av.name.slice(0, 2).toUpperCase()}
-                        sublabel={sublabels}
-                        hue={av.hue} speaking={av.speaking} muted={av.muted}
-                        cameraStream={av.cameraStream} size={AVATAR_SIZE * scale}
-                      />
-                    </div>
+                    <Avatar
+                      key={av.id}
+                      label={av.isSelf ? 'ME' : av.name.slice(0, 2).toUpperCase()}
+                      sublabel={sublabels}
+                      hue={av.hue} speaking={av.speaking} muted={av.muted}
+                      cameraStream={null}
+                      size={isMobile ? 64 : 72}
+                    />
                   );
                 })}
               </div>
