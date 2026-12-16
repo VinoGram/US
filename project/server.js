@@ -7,8 +7,41 @@ import os from 'os';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 9000;
+const TMDB_KEY = process.env.TMDB_API_KEY ?? '';
+const TMDB = 'https://api.themoviedb.org/3';
 
 const app = express();
+
+// ── TMDB proxy with 10-min in-memory cache ────────────────────────────────
+const cache = new Map();
+const CACHE_TTL = 10 * 60 * 1000;
+
+async function tmdb(path) {
+  const cached = cache.get(path);
+  if (cached && Date.now() - cached.ts < CACHE_TTL) return cached.data;
+  const res = await fetch(`${TMDB}${path}?api_key=${TMDB_KEY}&language=en-US`);
+  if (!res.ok) throw new Error(`TMDB ${res.status}`);
+  const data = await res.json();
+  cache.set(path, { data, ts: Date.now() });
+  return data;
+}
+
+app.get('/api/movies/trending',  async (_req, res) => { try { res.json(await tmdb('/trending/movie/week')); } catch { res.status(502).json({ error: 'upstream' }); } });
+app.get('/api/movies/popular',   async (_req, res) => { try { res.json(await tmdb('/movie/popular'));          } catch { res.status(502).json({ error: 'upstream' }); } });
+app.get('/api/movies/top-rated', async (_req, res) => { try { res.json(await tmdb('/movie/top_rated'));        } catch { res.status(502).json({ error: 'upstream' }); } });
+app.get('/api/movies/:id', async (req, res) => {
+  try {
+    const path = `/movie/${req.params.id}`;
+    const cached = cache.get(path);
+    if (cached && Date.now() - cached.ts < CACHE_TTL) { res.json(cached.data); return; }
+    const r = await fetch(`${TMDB}${path}?api_key=${TMDB_KEY}&language=en-US&append_to_response=videos`);
+    if (!r.ok) throw new Error();
+    const data = await r.json();
+    cache.set(path, { data, ts: Date.now() });
+    res.json(data);
+  } catch { res.status(502).json({ error: 'upstream' }); }
+});
+
 
 // Static assets from the Vite build
 app.use(express.static(join(__dirname, 'dist')));

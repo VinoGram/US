@@ -143,3 +143,14 @@ body {
   outline: 2px solid var(--cherry);
   outline-offset: 3px;
 }
+
+/* ── Movies layout responsive ────────────────────────────── */
+.movie-card:hover {
+  transform: translateY(-4px) scale(1.03);
+  border-color: rgba(155,17,30,0.5) !important;
+  box-shadow: 0 8px 24px rgba(155,17,30,0.25);
+}
+
+@media (max-width: 768px) {
+  .movie-card { width: calc(50% - 5px) !important; }
+}
