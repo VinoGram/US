@@ -180,25 +180,18 @@ function Arrow() {
   );
 }
 
-// ── Streaming icon rain ────────────────────────────────────────────────────
-
-// Place your icon images in /public/icons/
-// Expected filenames: netflix.png, youtube.png, twitch.png, spotify.png,
-// disney.png, prime.png, appletv.png, hbo.png, hulu.png, crunchyroll.png,
-// paramount.png, peacock.png
-
 const ICON_FILES = [
-  'netflix', 'youtube', 'Tubi', 'spotify',
-  'disney', 'prime', 'appletv', 'hbo',
-  'hulu', 'crunchyroll', 'paramount', 'peacock',
+  'Netflix', 'Disney', 'Prime', 'AppleTV+',
+  'HBO', 'Hulu', 'Soptify', 'Paramount',
+  'Tubi', 'IMDb',
 ];
 
-const COLS = Array.from({ length: 24 }, (_, i) => ({
+const COLS = Array.from({ length: 30 }, (_, i) => ({
   id: i,
   src: `/icons/${ICON_FILES[i % ICON_FILES.length]}.jpg`,
-  x: (i / 24) * 98 + 1,
+  x: (i / 30) * 98 + 1,
   size: 52 + Math.floor(Math.random() * 24),
-  duration: 2 + Math.random() * 2,
+  duration: 1.5 + Math.random() * 1,
   delay: -(Math.random() * 9),
 }));
 
@@ -207,8 +200,8 @@ function IconRain() {
     <div aria-hidden style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 0 }}>
       <style>{`
         @keyframes rise {
-          from { transform: translateY(110vh); }
-          to   { transform: translateY(-100px); }
+          from { transform: translateY(105vh); }
+          to   { transform: translateY(-120px); }
         }
       `}</style>
       {COLS.map(col => (
