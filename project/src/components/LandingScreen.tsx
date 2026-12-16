@@ -207,163 +207,131 @@ const ICON_FILES = [
   'Tubi', 'IMDb',
 ];
 
-const ICON_COUNT = 20;
+const FLOATERS = Array.from({ length: 18 }, (_, i) => ({
+  id: i,
+  src: `/icons/${ICON_FILES[i % ICON_FILES.length]}.jpg`,
+  size: 52 + Math.floor(Math.random() * 36),
+  top: `${5 + Math.random() * 88}%`,
+  left: `${2 + Math.random() * 94}%`,
+  duration: 14 + Math.random() * 16,
+  delay: -(Math.random() * 20),
+  tx1: (Math.random() - 0.5) * 60,
+  ty1: (Math.random() - 0.5) * 60,
+  tx2: (Math.random() - 0.5) * 60,
+  ty2: (Math.random() - 0.5) * 60,
+  rot: (Math.random() - 0.5) * 30,
+  opacity: 0.55 + Math.random() * 0.35,
+}));
 
 function IconRain() {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const iconsRef = useRef<HTMLDivElement[]>([]);
-  const state = useRef(
-    Array.from({ length: ICON_COUNT }, (_, i) => ({
-      x: Math.random() * (typeof window !== 'undefined' ? window.innerWidth : 400),
-      y: (typeof window !== 'undefined' ? window.innerHeight : 800) + Math.random() * (typeof window !== 'undefined' ? window.innerHeight : 800),
-      vx: (Math.random() - 0.5) * 0.3,
-      vy: -(0.3 + Math.random() * 0.4),
-      size: 56 + Math.floor(Math.random() * 32),
-      src: `/icons/${ICON_FILES[i % ICON_FILES.length]}.jpg`,
-    }))
-  ).current;
-
-  const mouse = useRef({ x: -999, y: -999 });
-  const rafRef = useRef<number>(0);
+  const refsMap = useRef<(HTMLDivElement | null)[]>([]);
   const lastAcc = useRef({ x: 0, y: 0, t: 0 });
+  const [motionGranted, setMotionGranted] = useState(false);
+
+  const scatter = () => {
+    refsMap.current.forEach(el => {
+      if (!el) return;
+      const bx = (Math.random() - 0.5) * 200;
+      const by = (Math.random() - 0.5) * 200;
+      const rot = (Math.random() - 0.5) * 60;
+      el.style.transition = 'transform 0.15s ease-out';
+      el.style.transform = `translate(${bx}px, ${by}px) rotate(${rot}deg) scale(1.15)`;
+      setTimeout(() => {
+        if (!el) return;
+        el.style.transition = 'transform 1.2s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+        el.style.transform = '';
+      }, 150);
+    });
+  };
+
+  const requestMotion = async () => {
+    if (typeof (DeviceMotionEvent as any).requestPermission === 'function') {
+      try {
+        const result = await (DeviceMotionEvent as any).requestPermission();
+        if (result === 'granted') setMotionGranted(true);
+      } catch {}
+    } else {
+      setMotionGranted(true);
+    }
+  };
 
   useEffect(() => {
-    // Desktop: mouse repulsion
-    const onMove = (e: MouseEvent) => { mouse.current.x = e.clientX; mouse.current.y = e.clientY; };
-    window.addEventListener('mousemove', onMove);
+    // Non-iOS: permission not needed, enable immediately
+    if (typeof (DeviceMotionEvent as any).requestPermission !== 'function') {
+      setMotionGranted(true);
+    }
+  }, []);
 
-    // Mobile: touch repulsion
-    const onTouch = (e: TouchEvent) => {
-      if (e.touches.length > 0) {
-        mouse.current.x = e.touches[0].clientX;
-        mouse.current.y = e.touches[0].clientY;
-      }
-    };
-    window.addEventListener('touchmove', onTouch, { passive: true });
-    window.addEventListener('touchstart', onTouch, { passive: true });
-
-    // Mobile: shake detection via devicemotion
+  useEffect(() => {
+    if (!motionGranted) return;
     const onMotion = (e: DeviceMotionEvent) => {
       const acc = e.accelerationIncludingGravity;
       if (!acc) return;
       const ax = acc.x ?? 0;
       const ay = acc.y ?? 0;
       const now = Date.now();
-      const dx = ax - lastAcc.current.x;
-      const dy = ay - lastAcc.current.y;
-      const shake = Math.sqrt(dx * dx + dy * dy);
-      if (shake > 15 && now - lastAcc.current.t > 300) {
-        lastAcc.current.t = now;
-        // Blast all icons outward from center
-        const W = window.innerWidth;
-        const H = window.innerHeight;
-        state.forEach(a => {
-          const cx = a.x - W / 2;
-          const cy = a.y - H / 2;
-          const d = Math.sqrt(cx * cx + cy * cy) || 1;
-          a.vx += (cx / d) * 8 + (Math.random() - 0.5) * 6;
-          a.vy += (cy / d) * 8 + (Math.random() - 0.5) * 6;
-        });
-      }
-      lastAcc.current.x = ax;
-      lastAcc.current.y = ay;
+      const shake = Math.sqrt((ax - lastAcc.current.x) ** 2 + (ay - lastAcc.current.y) ** 2);
+      const prevT = lastAcc.current.t;
+      lastAcc.current = { x: ax, y: ay, t: now };
+      if (shake < 15 || now - prevT < 300) return;
+      scatter();
     };
     window.addEventListener('devicemotion', onMotion);
+    return () => window.removeEventListener('devicemotion', onMotion);
+  }, [motionGranted]);
 
-    const tick = () => {
-      const W = window.innerWidth;
-      const H = window.innerHeight;
-
-      for (let i = 0; i < state.length; i++) {
-        const a = state[i];
-
-        // Mouse / touch repulsion
-        const dx = a.x - mouse.current.x;
-        const dy = a.y - mouse.current.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist < 130 && dist > 0) {
-          const force = (130 - dist) / 130 * 2;
-          a.vx += (dx / dist) * force;
-          a.vy += (dy / dist) * force;
-        }
-
-        // Collision bounce
-        for (let j = i + 1; j < state.length; j++) {
-          const b = state[j];
-          const minDist = (a.size + b.size) / 2;
-          const cx = a.x - b.x;
-          const cy = a.y - b.y;
-          const d = Math.sqrt(cx * cx + cy * cy);
-          if (d < minDist && d > 0) {
-            const nx = cx / d;
-            const ny = cy / d;
-            const overlap = minDist - d;
-            a.x += nx * overlap / 2;
-            a.y += ny * overlap / 2;
-            b.x -= nx * overlap / 2;
-            b.y -= ny * overlap / 2;
-            const relVx = a.vx - b.vx;
-            const relVy = a.vy - b.vy;
-            const dot = relVx * nx + relVy * ny;
-            if (dot < 0) {
-              a.vx -= dot * nx;
-              a.vy -= dot * ny;
-              b.vx += dot * nx;
-              b.vy += dot * ny;
-            }
-          }
-        }
-
-        // Dampen & float up
-        a.vx *= 0.97;
-        a.vy = a.vy * 0.97 - 0.25;
-        if (Math.abs(a.vx) < 0.05) a.vx += (Math.random() - 0.5) * 0.05;
-
-        a.x += a.vx;
-        a.y += a.vy;
-
-        if (a.x < -a.size) a.x = W + a.size;
-        if (a.x > W + a.size) a.x = -a.size;
-        if (a.y < -a.size) {
-          a.x = Math.random() * W;
-          a.y = H + a.size;
-          a.vx = (Math.random() - 0.5) * 0.3;
-          a.vy = -(0.3 + Math.random() * 0.4);
-        }
-
-        const el = iconsRef.current[i];
-        if (el) el.style.transform = `translate(${a.x - a.size / 2}px, ${a.y - a.size / 2}px)`;
-      }
-
-      rafRef.current = requestAnimationFrame(tick);
-    };
-
-    rafRef.current = requestAnimationFrame(tick);
-    return () => {
-      cancelAnimationFrame(rafRef.current);
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('touchmove', onTouch);
-      window.removeEventListener('touchstart', onTouch);
-      window.removeEventListener('devicemotion', onMotion);
-    };
-  }, []);
+  const needsPermission = typeof (DeviceMotionEvent as any).requestPermission === 'function' && !motionGranted;
 
   return (
-    <div ref={containerRef} aria-hidden style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 0 }}>
-      {state.map((col, i) => (
-        <div
-          key={i}
-          ref={el => { if (el) iconsRef.current[i] = el; }}
+    <div aria-hidden style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 0 }}>
+      {needsPermission && (
+        <button
+          onClick={requestMotion}
           style={{
-            position: 'absolute',
-            top: 0, left: 0,
-            width: col.size,
-            height: col.size,
-            willChange: 'transform',
-            opacity: 0.92,
+            position: 'absolute', bottom: 80, left: '50%', transform: 'translateX(-50%)',
+            zIndex: 10, pointerEvents: 'auto',
+            background: 'rgba(155,17,30,0.75)', border: '1px solid rgba(155,17,30,0.5)',
+            backdropFilter: 'blur(8px)', color: '#FFFFF0',
+            fontSize: 11, fontWeight: 700, letterSpacing: '0.08em',
+            padding: '8px 18px', borderRadius: 999, cursor: 'pointer',
+            textTransform: 'uppercase', whiteSpace: 'nowrap',
           }}
         >
-          <img src={col.src} alt="" width={col.size} height={col.size} style={{ objectFit: 'contain', display: 'block', borderRadius: 12 }} />
+          🌀 Enable shake
+        </button>
+      )}
+      <style>{`
+        ${FLOATERS.map(f => `
+          @keyframes float-${f.id} {
+            0%   { transform: translate(0px, 0px) rotate(0deg); }
+            33%  { transform: translate(${f.tx1}px, ${f.ty1}px) rotate(${f.rot * 0.5}deg); }
+            66%  { transform: translate(${f.tx2}px, ${f.ty2}px) rotate(${f.rot}deg); }
+            100% { transform: translate(0px, 0px) rotate(0deg); }
+          }
+        `).join('')}
+      `}</style>
+      {FLOATERS.map((f, i) => (
+        <div
+          key={f.id}
+          ref={el => { refsMap.current[i] = el; }}
+          style={{
+            position: 'absolute',
+            top: f.top,
+            left: f.left,
+            width: f.size,
+            height: f.size,
+            opacity: f.opacity,
+            animation: `float-${f.id} ${f.duration}s ${f.delay}s ease-in-out infinite`,
+            willChange: 'transform',
+          }}
+        >
+          <img
+            src={f.src}
+            alt=""
+            width={f.size}
+            height={f.size}
+            style={{ objectFit: 'contain', display: 'block', borderRadius: 10 }}
+          />
         </div>
       ))}
     </div>
