@@ -8,7 +8,7 @@ import {
 } from '@/lib/webrtc';
 import { saveHostToken, getHostToken } from '@/lib/session';
 
-export type ConnectionStatus = 'connecting' | 'connected' | 'error' | 'full' | 'name-taken' | 'server-gone';
+export type ConnectionStatus = 'connecting' | 'connected' | 'error' | 'full' | 'name-taken' | 'server-gone' | 'kicked';
 
 interface PresenceMeta { sharing: boolean; micOn: boolean; cameraOn: boolean; cameraVisible: boolean; }
 const DEFAULT_META: PresenceMeta = { sharing: false, micOn: false, cameraOn: false, cameraVisible: true };
@@ -333,6 +333,19 @@ export function useWatchRoom(
     }
   };
 
+  const kickSession = useCallback((sid: string) => {
+    if (!isHostRef.current) return;
+    const entry = registryRef.current.get(sid);
+    if (!entry) return;
+    entry.dataConn?.send({ type: 'kicked', payload: {} });
+    setTimeout(() => {
+      registryRef.current.delete(sid);
+      removePeer(entry.peerId);
+      pushToast(`${entry.name} was removed`);
+      broadcastRoomState();
+    }, 300);
+  }, [broadcastRoomState, pushToast]);
+
   const setLimit = useCallback((n: number) => {
     if (!isHostRef.current) return;
     const clamped = Math.max(2, Math.min(8, n));
@@ -494,6 +507,10 @@ export function useWatchRoom(
         // The new host peer needs to claim the host PeerJS ID — requires page reload
         // Signal to App to reload as host
         setStatus('server-gone'); // triggers App to re-enter as host
+      }
+
+      if (msg.type === 'kicked') {
+        setStatus('kicked');
       }
 
       if (msg.type === 'server-gone') {
@@ -786,6 +803,6 @@ export function useWatchRoom(
     cameraOn: selfMeta.cameraOn, cameraVisible: selfMeta.cameraVisible,
     mediaError,
     startShare, stopShare, toggleMic, toggleCamera, toggleCameraVisible, setLimit,
-    doHandover, hostStats,
+    kickSession, doHandover, hostStats,
   };
 }

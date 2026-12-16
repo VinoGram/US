@@ -45,13 +45,15 @@ export default function App() {
   };
 
   // Called by RoomScreen when status becomes 'server-gone' or 'name-taken' or 'full'
-  const handleRoomError = (reason: 'server-gone' | 'name-taken' | 'full', roomCode: string) => {
+  const handleRoomError = (reason: 'server-gone' | 'name-taken' | 'full' | 'kicked', roomCode: string) => {
     window.history.pushState(null, '', window.location.pathname);
     setRoom(null);
     if (reason === 'name-taken') {
       setLandingError('That name is already taken in this room. Please choose another.');
     } else if (reason === 'full') {
       setLandingError('This room is full.');
+    } else if (reason === 'kicked') {
+      setLandingError('You were removed from the room by the host.');
     } else {
       setLandingError('The room is no longer available. You can create a new one.');
     }

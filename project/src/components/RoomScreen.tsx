@@ -11,7 +11,7 @@ interface RoomScreenProps {
   initialLimit?: number;
   isCreator?: boolean;
   onLeave: () => void;
-  onError: (reason: 'server-gone' | 'name-taken' | 'full', roomCode: string) => void;
+  onError: (reason: 'server-gone' | 'name-taken' | 'full' | 'kicked', roomCode: string) => void;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -392,8 +392,8 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
   }, []);
 
   useEffect(() => {
-    if (room.status === 'full' || room.status === 'name-taken' || room.status === 'server-gone') {
-      onError(room.status as 'server-gone' | 'name-taken' | 'full', roomCode);
+    if (room.status === 'full' || room.status === 'name-taken' || room.status === 'server-gone' || room.status === 'kicked') {
+      onError(room.status as 'server-gone' | 'name-taken' | 'full' | 'kicked', roomCode);
     }
   }, [room.status, roomCode, onError]);
 
@@ -584,6 +584,13 @@ export default function RoomScreen({ roomCode, displayName, sessionId, initialLi
                       <span style={s.participantTags}>
                         {isSelf && <span style={s.tag}>You</span>}
                         {p.isHost && <span style={{ ...s.tag, ...s.tagHost }}>Host</span>}
+                        {isHost && !isSelf && !p.isHost && (
+                          <button
+                            style={s.kickBtn}
+                            onClick={() => room.kickSession(p.sessionId)}
+                            aria-label={`Remove ${p.name}`}
+                          >✕</button>
+                        )}
                       </span>
                     </div>
                   );
@@ -800,6 +807,12 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 9, padding: '2px 7px', borderRadius: 999,
     background: 'rgba(255,255,255,0.07)', color: 'rgba(255,255,240,0.4)',
     border: '1px solid rgba(255,255,255,0.1)', letterSpacing: '0.04em',
+  },
+  kickBtn: {
+    background: 'rgba(155,17,30,0.2)', border: '1px solid rgba(155,17,30,0.4)',
+    borderRadius: 999, color: 'rgba(243,160,168,0.9)',
+    fontSize: 9, fontWeight: 700, padding: '2px 7px',
+    cursor: 'pointer', lineHeight: 1,
   },
   tagHost: {
     background: 'rgba(155,17,30,0.25)', color: 'rgba(243,160,168,0.9)',
