@@ -81,16 +81,12 @@ export default function LandingScreen({ onEnter, errorMessage, prefilledCode }: 
 
       {selectedMovie && <MovieModal movie={selectedMovie} onClose={() => setSelectedMovie(null)} />}
 
-      {/* Side-by-side layout: left = hero+form, right = movies */}
-      <div style={{ ...s.layout, flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'center' : 'flex-start' }}>
-
-        {/* LEFT COLUMN */}
-        <div style={{ ...s.leftCol, width: isMobile ? '100%' : 420 }}>
-          <div style={s.hero}>
-            <p style={s.heroTagline}>A private room for the people who matter.</p>
-            <h1 style={s.heroHeadline}>JUST<br />US.</h1>
-            <p style={s.heroSub}>No accounts. No recordings. No strangers.<br />One link, one room, the people you choose.</p>
-          </div>
+      <div style={s.layout}>
+        <div style={s.hero}>
+          <p style={s.heroTagline}>A private room for the people who matter.</p>
+          <h1 style={s.heroHeadline}>JUST<br />US.</h1>
+          <p style={s.heroSub}>No accounts. No recordings. No strangers.<br />One link, one room, the people you choose.</p>
+        </div>
 
           <main style={s.card} ref={cardRef}>
             <div style={s.wordmarkWrap}>
@@ -179,15 +175,6 @@ export default function LandingScreen({ onEnter, errorMessage, prefilledCode }: 
 
           <p style={s.footer}>No account needed. No data stored.</p>
         </div>
-
-        {/* RIGHT COLUMN — movies */}
-        <div style={s.rightCol}>
-          <MovieRow title="Trending This Week" endpoint="/api/movies/trending" onCardClick={setSelectedMovie} />
-          <MovieRow title="Popular Now" endpoint="/api/movies/popular" onCardClick={setSelectedMovie} />
-          <MovieRow title="Top Rated" endpoint="/api/movies/top-rated" onCardClick={setSelectedMovie} />
-          <p style={s.tmdbNote}>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
-        </div>
-
       </div>
     </div>
   );
@@ -223,10 +210,12 @@ const FLOATERS = Array.from({ length: 18 }, (_, i) => ({
   opacity: 0.55 + Math.random() * 0.35,
 }));
 
+const isIOS = /iphone|ipad|ipod/i.test(typeof navigator !== 'undefined' ? navigator.userAgent : '');
+
 function IconRain() {
   const refsMap = useRef<(HTMLDivElement | null)[]>([]);
   const lastAcc = useRef({ x: 0, y: 0, t: 0 });
-  const [motionGranted, setMotionGranted] = useState(false);
+  const [motionGranted, setMotionGranted] = useState(!isIOS);
 
   const scatter = () => {
     refsMap.current.forEach(el => {
@@ -245,22 +234,11 @@ function IconRain() {
   };
 
   const requestMotion = async () => {
-    if (typeof (DeviceMotionEvent as any).requestPermission === 'function') {
-      try {
-        const result = await (DeviceMotionEvent as any).requestPermission();
-        if (result === 'granted') setMotionGranted(true);
-      } catch {}
-    } else {
-      setMotionGranted(true);
-    }
+    try {
+      const result = await (DeviceMotionEvent as any).requestPermission();
+      if (result === 'granted') setMotionGranted(true);
+    } catch {}
   };
-
-  useEffect(() => {
-    // Non-iOS: permission not needed, enable immediately
-    if (typeof (DeviceMotionEvent as any).requestPermission !== 'function') {
-      setMotionGranted(true);
-    }
-  }, []);
 
   useEffect(() => {
     if (!motionGranted) return;
@@ -280,11 +258,9 @@ function IconRain() {
     return () => window.removeEventListener('devicemotion', onMotion);
   }, [motionGranted]);
 
-  const needsPermission = typeof (DeviceMotionEvent as any).requestPermission === 'function' && !motionGranted;
-
   return (
     <div aria-hidden style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 0 }}>
-      {needsPermission && (
+      {isIOS && !motionGranted && (
         <button
           onClick={requestMotion}
           style={{
@@ -348,30 +324,12 @@ const s: Record<string, React.CSSProperties> = {
 
   layout: {
     display: 'flex',
-    gap: 32,
-    width: '100%',
-    maxWidth: 1200,
-    position: 'relative',
-    zIndex: 1,
-    alignItems: 'flex-start',
-  },
-
-  leftCol: {
-    display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
-    flexShrink: 0,
-    width: 420,
-    minWidth: 300,
-  },
-
-  rightCol: {
-    flex: 1,
-    minWidth: 0,
-    maxHeight: '90dvh',
-    overflowY: 'auto',
-    paddingRight: 4,
-    scrollbarWidth: 'thin' as const,
+    width: '100%',
+    maxWidth: 460,
+    position: 'relative',
+    zIndex: 1,
   },
 
   // Ambient red/crimson glow blobs mimicking the image's lighting
