@@ -4,7 +4,7 @@ import {
   TRACK_SLOT, type TrackSlot, PEER_CONFIG,
   setSlotTrack, slotForReceiver, getSlotTransceiver, getScreenConstraints,
   adaptBitrate, applyBitrateCap, bitrateForPeerCount, createPlaceholderStream,
-  startHostStats, type HostStats,
+  startHostStats, type HostStats, HostAudioMixer,
 } from '@/lib/webrtc';
 import { saveHostToken, getHostToken } from '@/lib/session';
 
@@ -72,10 +72,9 @@ export function useWatchRoom(
   const selfMetaRef = useRef<PresenceMeta>(DEFAULT_META);
   const isHostRef = useRef(false);
   const roomLimitRef = useRef(initialLimit);
-  // Live peer count ref — passed into adaptBitrate so the ceiling updates without restarting the loop
   const peerCountRef = useRef(0);
-  // Map from peerId → stop-adapt cleanup fn, so we can stop it when the peer leaves
   const adaptStopRef = useRef<Map<string, () => void>>(new Map());
+  const mixerRef = useRef<HostAudioMixer | null>(null);
 
   const localTracksRef = useRef<Record<TrackSlot, MediaStreamTrack | null>>({
     [TRACK_SLOT.screenVideo]: null,
@@ -114,10 +113,11 @@ export function useWatchRoom(
 
   const removePeer = (id: string) => {
     if (!peersRef.current[id]) return;
-    // Stop the adapt loop for this peer before removing
     adaptStopRef.current.get(id)?.();
     adaptStopRef.current.delete(id);
-    // Close the underlying connections so ICE and encoders actually stop
+    if (isHostRef.current && mixerRef.current) {
+      mixerRef.current.removePeer(id);
+    }
     const p = peersRef.current[id];
     try { p.pc?.close(); } catch {}
     try { p.mediaConn?.close(); } catch {}
@@ -196,6 +196,7 @@ export function useWatchRoom(
   const broadcastMeta = (patch: Partial<PresenceMeta>) => {
     selfMetaRef.current = { ...selfMetaRef.current, ...patch };
     setSelfMeta({ ...selfMetaRef.current });
+    // In star topology: host broadcasts to all guests; guests send only to host
     Object.values(peersRef.current).forEach(p => {
       if (p.dataConn?.open) p.dataConn.send({ type: 'meta', payload: selfMetaRef.current });
     });
@@ -380,9 +381,13 @@ export function useWatchRoom(
     });
     pc.addEventListener('track', (event) => {
       const slot = slotForReceiver(pc, event.receiver);
-      console.log('[S4] track event — kind:', event.track.kind, 'slot:', slot, 'readyState:', event.track.readyState, 'from peer:', peerId);
       if (slot === -1) return;
       updatePeer(peerId, { tracks: { ...peersRef.current[peerId]?.tracks, [slot]: event.track } });
+      // Host: when a guest's mic track arrives, feed it into the mixer
+      if (isHostRef.current && slot === TRACK_SLOT.mic && mixerRef.current) {
+        mixerRef.current.setTrack(peerId, event.track);
+        event.track.addEventListener('ended', () => mixerRef.current?.setTrack(peerId, null));
+      }
     });
   };
 
@@ -434,8 +439,20 @@ export function useWatchRoom(
         const newMeta = msg.payload as PresenceMeta;
         const prevMeta = peersRef.current[id]?.meta;
         updatePeer(id, { meta: newMeta });
+        // Host relays guest meta to all other guests so everyone sees presence
+        if (isHostRef.current) {
+          registryRef.current.forEach((entry, sid) => {
+            const entry2 = registryRef.current.get(sid);
+            if (entry2?.peerId !== id && entry2?.dataConn?.open) {
+              entry2.dataConn.send({ type: 'peer-meta', payload: { peerId: id, meta: newMeta } });
+            }
+          });
+          // Guest turned mic off — remove from mixer so others stop hearing them
+          if (!newMeta.micOn && prevMeta?.micOn && mixerRef.current) {
+            mixerRef.current.setTrack(id, null);
+          }
+        }
         // When host starts sharing, re-read the screen track from the transceiver
-        // because 'track' event won't fire again after replaceTrack
         if (newMeta.sharing && !prevMeta?.sharing) {
           const pc = peersRef.current[id]?.pc;
           if (pc) {
@@ -444,20 +461,15 @@ export function useWatchRoom(
             const tracks: Partial<Record<TrackSlot, MediaStreamTrack>> = { ...peersRef.current[id]?.tracks };
             if (t?.receiver.track) tracks[TRACK_SLOT.screenVideo] = t.receiver.track;
             if (at?.receiver.track) tracks[TRACK_SLOT.screenAudio] = at.receiver.track;
-            console.log('[S4b] meta sharing=true — re-read screen track readyState:', t?.receiver.track?.readyState, 'id:', t?.receiver.track?.id);
             updatePeer(id, { tracks });
-          } else {
-            console.warn('[S4b] meta sharing=true but no pc for peer', id);
           }
         }
       }
 
-      if (msg.type === 'peers') {
-        (msg.payload as string[]).forEach(pid => callPeer(pid));
-      }
-
-      if (msg.type === 'joined') {
-        callPeer(msg.payload as string);
+      if (msg.type === 'peer-meta') {
+        // Guest receives another guest's meta relayed by host
+        const { peerId: pid, meta: peerMeta } = msg.payload as { peerId: string; meta: PresenceMeta };
+        updatePeer(pid, { meta: peerMeta });
       }
 
       if (msg.type === 'room-state') {
@@ -515,8 +527,7 @@ export function useWatchRoom(
 
   const callPeer = useCallback((peerId: string) => {
     const peer = peerRef.current;
-    if (!peer) return;
-    // Guard: skip only if we have a genuinely live connection
+    if (!peer || !isHostRef.current) return;
     const existing = peersRef.current[peerId];
     const state = existing?.pc?.connectionState;
     if (existing?.mediaConn && state !== 'closed' && state !== 'failed' && state !== undefined) return;
@@ -547,7 +558,7 @@ export function useWatchRoom(
         isHostRef.current = true;
         setIsHost(true);
         setStatus('connected');
-        // Generate and persist host token
+        mixerRef.current = new HostAudioMixer();
         const token = getHostToken(roomCode) ?? randomToken();
         saveHostToken(roomCode, token);
         hostTokenRef.current = token;
@@ -617,24 +628,21 @@ export function useWatchRoom(
           // Wire up the full data connection — this attaches its own 'data' listener
           setupDataConn(conn);
 
-          // Send existing peer IDs for mesh
-          const existingGuests = [...registryRef.current.entries()]
-            .filter(([sid]) => sid !== guestSid)
-            .map(([, e]) => e.peerId);
-          if (existingGuests.length > 0) conn.send({ type: 'peers', payload: existingGuests });
-
-          // Notify existing guests of newcomer
-          registryRef.current.forEach((entry, sid) => {
-            if (sid !== guestSid && entry.dataConn?.open) {
-              entry.dataConn.send({ type: 'joined', payload: guestPeerId });
-            }
-          });
-
           broadcastRoomState();
 
-          // Call guest back for media
+          // Call guest back for media and register them in the mixer
+          const mixTrack = mixerRef.current?.addPeer(guestPeerId);
           const mc = peer.call(guestPeerId, createPlaceholderStream());
           if (mc) setupMediaConn(mc);
+          // Once the PC is wired, push the mix track into slot mic for this guest
+          if (mixTrack) {
+            const pushMix = () => {
+              const pc = peersRef.current[guestPeerId]?.pc;
+              if (pc) { setSlotTrack(pc, TRACK_SLOT.mic, mixTrack); }
+              else { setTimeout(pushMix, 100); }
+            };
+            pushMix();
+          }
         };
 
         conn.on('data', onHello);
@@ -671,7 +679,8 @@ export function useWatchRoom(
         setupMediaConn(mc);
       });
 
-      peer.on('connection', (conn) => setupDataConn(conn));
+      // Guests don't accept incoming peer connections in star topology
+      peer.on('connection', () => {});
     };
 
     tryHost();
@@ -679,6 +688,8 @@ export function useWatchRoom(
     const cleanup = () => {
       if (destroyed) return;
       destroyed = true;
+      mixerRef.current?.destroy();
+      mixerRef.current = null;
       try { activePeer?.destroy(); } catch {}
       activePeer = null;
       peerRef.current = null;
@@ -746,11 +757,14 @@ export function useWatchRoom(
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partnerScreenAudioTrack?.id]);
 
-  const micStreams = useMemo(() =>
-    peerList.filter(p => p.meta.micOn && p.tracks[TRACK_SLOT.mic])
-      .map(p => new MediaStream([p.tracks[TRACK_SLOT.mic]!])),
-    [peers]
-  );
+  // Host plays guest mic tracks directly via <audio>.
+  // Guests receive the mixed audio over WebRTC (slot mic) so don't need extra <audio> elements.
+  const micStreams = useMemo(() => {
+    if (!isHost) return [];
+    return peerList
+      .filter(p => p.meta.micOn && p.tracks[TRACK_SLOT.mic])
+      .map(p => new MediaStream([p.tracks[TRACK_SLOT.mic]!]));
+  }, [peers, isHost]);
 
   const cameraFeeds = useMemo(() =>
     peerList.filter(p => p.meta.cameraOn && p.tracks[TRACK_SLOT.camera])

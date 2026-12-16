@@ -78,32 +78,22 @@ export function isPlaceholderTrack(track: MediaStreamTrack): boolean {
 }
 
 let _placeholderCtx: AudioContext | null = null;
-let _placeholderDests: MediaStreamAudioDestinationNode[] = [];
 
 export function createPlaceholderStream(): MediaStream {
   if (!_placeholderCtx) _placeholderCtx = new AudioContext();
-  if (_placeholderDests.length < 3) {
-    _placeholderDests = [
-      _placeholderCtx.createMediaStreamDestination(),
-      _placeholderCtx.createMediaStreamDestination(),
-      _placeholderCtx.createMediaStreamDestination(),
-    ];
-  }
-  if (_placeholderDests.length < 3) {
-    _placeholderDests.push(_placeholderCtx!.createMediaStreamDestination());
-  }
+  const ctx = _placeholderCtx;
   const makeCanvas = () => {
     const canvas = document.createElement('canvas');
     canvas.width = 2; canvas.height = 2;
-    const ctx = canvas.getContext('2d');
-    if (ctx) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 2, 2); }
+    const c = canvas.getContext('2d');
+    if (c) { c.fillStyle = '#000'; c.fillRect(0, 0, 2, 2); }
     return canvas.captureStream(1).getVideoTracks()[0];
   };
   const video1 = makeCanvas();
   const video2 = makeCanvas();
-  const a1 = _placeholderDests[0].stream.getAudioTracks()[0];
-  const a2 = _placeholderDests[1].stream.getAudioTracks()[0];
-  const a3 = _placeholderDests[2].stream.getAudioTracks()[0];
+  const a1 = ctx.createMediaStreamDestination().stream.getAudioTracks()[0];
+  const a2 = ctx.createMediaStreamDestination().stream.getAudioTracks()[0];
+  const a3 = ctx.createMediaStreamDestination().stream.getAudioTracks()[0];
   [video1, video2, a1, a2, a3].forEach(t => t && tagPlaceholder(t));
   return new MediaStream([video1, a1, a2, video2, a3].filter(Boolean));
 }
@@ -221,6 +211,71 @@ export function adaptBitrate(pc: RTCPeerConnection, peerCountRef: { current: num
 
   const interval = window.setInterval(poll, 3000);
   return () => window.clearInterval(interval);
+}
+
+// ── Host audio mixer ──────────────────────────────────────────────────────
+// Mixes all guest mic tracks on the host, sends each guest a mix of everyone
+// else (so they hear all other participants but not their own echo).
+
+export class HostAudioMixer {
+  private ctx = new AudioContext();
+  // peerId → { source, gain }
+  private sources = new Map<string, { source: MediaStreamAudioSourceNode; gain: GainNode }>();
+  // peerId → destination (the track sent back to that peer on slot mic)
+  private dests = new Map<string, MediaStreamAudioDestinationNode>();
+
+  addPeer(peerId: string): MediaStreamTrack {
+    const dest = this.ctx.createMediaStreamDestination();
+    this.dests.set(peerId, dest);
+    // Connect all existing sources to this new peer's dest
+    this.sources.forEach((s) => s.gain.connect(dest));
+    return dest.stream.getAudioTracks()[0];
+  }
+
+  removePeer(peerId: string) {
+    const s = this.sources.get(peerId);
+    if (s) {
+      s.gain.disconnect();
+      s.source.disconnect();
+      this.sources.delete(peerId);
+    }
+    this.dests.delete(peerId);
+    // Rebuild connections without this peer
+    this._reconnectAll();
+  }
+
+  setTrack(peerId: string, track: MediaStreamTrack | null) {
+    // Remove old source for this peer
+    const old = this.sources.get(peerId);
+    if (old) { old.gain.disconnect(); old.source.disconnect(); this.sources.delete(peerId); }
+    if (!track) { this._reconnectAll(); return; }
+    const source = this.ctx.createMediaStreamSource(new MediaStream([track]));
+    const gain = this.ctx.createGain();
+    gain.gain.value = 1;
+    source.connect(gain);
+    this.sources.set(peerId, { source, gain });
+    // Connect this new source to all dests EXCEPT its own
+    this.dests.forEach((dest, destPeerId) => {
+      if (destPeerId !== peerId) gain.connect(dest);
+    });
+  }
+
+  private _reconnectAll() {
+    // Disconnect all gains from all dests, then reconnect excluding self
+    this.sources.forEach(s => s.gain.disconnect());
+    this.sources.forEach((s, srcId) => {
+      this.dests.forEach((dest, destId) => {
+        if (srcId !== destId) s.gain.connect(dest);
+      });
+    });
+  }
+
+  destroy() {
+    this.sources.forEach(s => { s.gain.disconnect(); s.source.disconnect(); });
+    this.dests.clear();
+    this.sources.clear();
+    this.ctx.close().catch(() => {});
+  }
 }
 
 // ── Host stats ─────────────────────────────────────────────────────────────
