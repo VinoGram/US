@@ -202,7 +202,7 @@ const COLS = Array.from({ length: 24 }, (_, i) => ({
   icon: ICONS[i % ICONS.length],
   x: (i / 24) * 98 + 1,
   size: 52 + Math.floor(Math.random() * 24),
-  duration: 5 + Math.random() * 4,
+  duration: 2 + Math.random() * 2,
   delay: -(Math.random() * 9),
 }));
 
@@ -225,8 +225,7 @@ function IconRain() {
             width: col.size,
             height: col.size,
             animation: `rise ${col.duration}s ${col.delay}s linear infinite`,
-            filter: `drop-shadow(0 0 10px ${col.icon.color}) drop-shadow(0 0 24px ${col.icon.color}88)`,
-            opacity: 0.85,
+            opacity: 0.9,
           }}
         >
           <div style={{ width: col.size, height: col.size }}>
