@@ -1,4 +1,4 @@
-import { useState, useRef, type FormEvent } from 'react';
+import { useState, useRef, useEffect, type FormEvent } from 'react';
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from '@/lib/roomCode';
 import { getSavedName, saveDisplayName } from '@/lib/session';
 import { shatter } from '@/lib/shatter';
@@ -64,6 +64,9 @@ export default function LandingScreen({ onEnter, errorMessage, prefilledCode }: 
 
   return (
     <div style={s.page}>
+      {/* Inverted rain of streaming platform icons */}
+      <IconRain />
+
       {/* Ambient glow blobs */}
       <div style={s.glowLeft} aria-hidden />
       <div style={s.glowRight} aria-hidden />
@@ -174,6 +177,90 @@ function Arrow() {
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
       <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+// ── Streaming icon rain ────────────────────────────────────────────────────
+// Icons float upward like inverted rain. Uses inline SVG so no downloads needed.
+// To use real icon files: replace the <svg> inside each ICONS entry with
+// <img src="/icons/netflix.svg" width="32" height="32" alt="" /> etc.
+// Recommended source: simpleicons.org (free, no attribution required)
+
+const ICONS = [
+  // Netflix
+  { key: 'netflix', color: '#E50914', svg: <svg viewBox="0 0 111 30" width="40" height="11"><path fill="#E50914" d="M105.06 0l-14.3 40.42L76.47 0H64.96l14.3 40.42L64.96 80.84h11.51l14.29-40.42 14.3 40.42h11.5L105.06 0zM52.55 0v80.84h10.9V0H52.55zM0 0v80.84h10.9V10.9h20.7V0H0zm0 35.02v10.9h20.7v34.92h10.9V35.02H0z" /></svg> },
+  // Disney+
+  { key: 'disney', color: '#113CCF', svg: <svg viewBox="0 0 24 24" width="32" height="32"><path fill="#113CCF" d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm4.24 16L12 15.45 7.77 18l1.12-4.81-3.73-3.23 4.92-.42L12 5l1.92 4.53 4.92.42-3.73 3.23L16.23 18z" /></svg> },
+  // Prime Video
+  { key: 'prime', color: '#00A8E1', svg: <svg viewBox="0 0 24 24" width="32" height="32"><path fill="#00A8E1" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z" /></svg> },
+  // Apple TV+
+  { key: 'appletv', color: '#ffffff', svg: <svg viewBox="0 0 24 24" width="28" height="28"><path fill="#ffffff" d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z" /></svg> },
+  // HBO Max
+  { key: 'hbo', color: '#9B59B6', svg: <svg viewBox="0 0 24 24" width="32" height="32"><path fill="#9B59B6" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v3h2V8h2v8h-2v-3h-2v3z" /></svg> },
+  // YouTube
+  { key: 'youtube', color: '#FF0000', svg: <svg viewBox="0 0 24 24" width="32" height="32"><path fill="#FF0000" d="M23.5 6.19a3.02 3.02 0 00-2.12-2.14C19.54 3.5 12 3.5 12 3.5s-7.54 0-9.38.55A3.02 3.02 0 00.5 6.19C0 8.04 0 12 0 12s0 3.96.5 5.81a3.02 3.02 0 002.12 2.14C4.46 20.5 12 20.5 12 20.5s7.54 0 9.38-.55a3.02 3.02 0 002.12-2.14C24 15.96 24 12 24 12s0-3.96-.5-5.81zM9.75 15.5v-7l6.5 3.5-6.5 3.5z" /></svg> },
+  // Twitch
+  { key: 'twitch', color: '#9146FF', svg: <svg viewBox="0 0 24 24" width="32" height="32"><path fill="#9146FF" d="M11.64 5.93h1.43v4.28h-1.43m3.93-4.28H17v4.28h-1.43M7 2L3.43 5.57v12.86h4.28V22l3.58-3.57h2.85L20.57 12V2m-1.43 9.29l-2.85 2.85h-2.86l-2.5 2.5v-2.5H7.71V3.43h11.43z" /></svg> },
+  // Spotify
+  { key: 'spotify', color: '#1DB954', svg: <svg viewBox="0 0 24 24" width="32" height="32"><path fill="#1DB954" d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z" /></svg> },
+  // Hulu
+  { key: 'hulu', color: '#1CE783', svg: <svg viewBox="0 0 24 24" width="32" height="32"><path fill="#1CE783" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 13H9V9h2v2.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5V9h2v6h-2v-2.5c0-.83-.67-1.5-1.5-1.5S11 11.67 11 12.5V15z" /></svg> },
+  // Crunchyroll
+  { key: 'crunchyroll', color: '#F47521', svg: <svg viewBox="0 0 24 24" width="32" height="32"><path fill="#F47521" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13v6l5-3-5-3z" /></svg> },
+  // Paramount+
+  { key: 'paramount', color: '#0064FF', svg: <svg viewBox="0 0 24 24" width="32" height="32"><path fill="#0064FF" d="M12 2L2 19h20L12 2zm0 3.5L19.5 17h-15L12 5.5z" /></svg> },
+  // Peacock
+  { key: 'peacock', color: '#F5A623', svg: <svg viewBox="0 0 24 24" width="32" height="32"><path fill="#F5A623" d="M12 2a5 5 0 100 10A5 5 0 0012 2zm0 2a3 3 0 110 6 3 3 0 010-6zm-7 9c0 3.87 3.13 7 7 7s7-3.13 7-7H5z" /></svg> },
+];
+
+// Duplicate for seamless density
+const RAIN_ICONS = [...ICONS, ...ICONS, ...ICONS];
+
+function IconRain() {
+  // Each column gets a random icon, x position, size, duration, delay
+  const columns = useRef(
+    Array.from({ length: 18 }, (_, i) => ({
+      id: i,
+      icon: RAIN_ICONS[i % RAIN_ICONS.length],
+      x: (i / 18) * 100 + (Math.random() * 4 - 2), // spread across width
+      size: 22 + Math.floor(Math.random() * 18),
+      duration: 6 + Math.random() * 8,
+      delay: -(Math.random() * 14), // negative = already mid-flight
+      opacity: 0.06 + Math.random() * 0.1,
+    }))
+  ).current;
+
+  return (
+    <div aria-hidden style={{
+      position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 0,
+    }}>
+      <style>{`
+        @keyframes float-up {
+          0%   { transform: translateY(110vh); }
+          100% { transform: translateY(-120px); }
+        }
+      `}</style>
+      {columns.map(col => (
+        <div
+          key={col.id}
+          style={{
+            position: 'absolute',
+            left: `${col.x}%`,
+            bottom: 0,
+            opacity: col.opacity,
+            animation: `float-up ${col.duration}s ${col.delay}s linear infinite`,
+            width: col.size,
+            height: col.size,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            filter: 'grayscale(30%)',
+          }}
+        >
+          <div style={{ width: col.size, height: col.size }}>
+            {col.icon.svg}
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 

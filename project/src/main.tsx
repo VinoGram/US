@@ -64,9 +64,17 @@ window.addEventListener('unhandledrejection', (e) => {
 
 function CrashLogPanel() {
   const [open, setOpen] = useState(false);
-  const [log, setLog] = useState<string[]>([]);
+  const [log, setLog] = useState<string[]>(() => {
+    // Auto-purge logs that are only pagehide noise (legacy entries)
+    const entries = readCrashLog();
+    const real = entries.filter(e => !e.includes('[pagehide]'));
+    if (real.length !== entries.length) {
+      try { sessionStorage.setItem(CRASH_KEY, JSON.stringify(real)); } catch {}
+    }
+    return real;
+  });
 
-  useEffect(() => { setLog(readCrashLog()); }, [open]);
+  useEffect(() => { if (open) setLog(readCrashLog()); }, [open]);
 
   if (log.length === 0) return null;
 
@@ -121,10 +129,10 @@ interface UpdateManagerProps {
 
 function UpdateManager({ inRoom }: UpdateManagerProps) {
   const regRef = useRef<ServiceWorkerRegistration | undefined>(undefined);
+  const [dismissed, setDismissed] = useState(false);
 
   const {
-    needRefresh: [needRefresh, setNeedRefresh],
-    updateServiceWorker,
+    needRefresh: [needRefresh],
   } = useRegisterSW({
     onRegisteredSW(_url, reg) {
       regRef.current = reg;
@@ -134,34 +142,36 @@ function UpdateManager({ inRoom }: UpdateManagerProps) {
     },
   });
 
-  // Trigger a registration.update() check — does NOT reload, just fetches sw.js
-  // to see if a new version is available.
-  const checkForUpdate = () => {
-    regRef.current?.update().catch(() => {});
-  };
+  const checkForUpdate = () => { regRef.current?.update().catch(() => {}); };
 
-  // Check every hour
   useEffect(() => {
     const id = window.setInterval(checkForUpdate, 60 * 60 * 1000);
     return () => window.clearInterval(id);
   }, []);
 
-  // Check every time the tab comes back to the foreground
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === 'visible') checkForUpdate(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
 
-  // If not in a room and an update is waiting, apply it silently right now.
+  // Reset dismissed state when a new update arrives
+  useEffect(() => { if (needRefresh) setDismissed(false); }, [needRefresh]);
+
+  // Not in a room — apply silently
   useEffect(() => {
     if (needRefresh && !inRoom) {
-      updateServiceWorker(true);
+      regRef.current?.waiting?.postMessage({ type: 'SKIP_WAITING' });
+      window.location.reload();
     }
   }, [needRefresh, inRoom]);
 
-  // In a room: show the banner and let the user decide.
-  if (!needRefresh || !inRoom) return null;
+  if (!needRefresh || !inRoom || dismissed) return null;
+
+  const applyUpdate = () => {
+    regRef.current?.waiting?.postMessage({ type: 'SKIP_WAITING' });
+    window.location.reload();
+  };
 
   return (
     <div style={{
@@ -174,7 +184,7 @@ function UpdateManager({ inRoom }: UpdateManagerProps) {
     }}>
       <span>Update available</span>
       <button
-        onClick={() => updateServiceWorker(true)}
+        onClick={applyUpdate}
         style={{
           background: 'var(--cherry, #9B111E)', color: '#fffff0', border: 'none',
           borderRadius: 12, padding: '6px 16px', fontSize: 13, fontWeight: 600,
@@ -184,7 +194,7 @@ function UpdateManager({ inRoom }: UpdateManagerProps) {
         Reload now
       </button>
       <button
-        onClick={() => setNeedRefresh(false)}
+        onClick={() => setDismissed(true)}
         style={{
           background: 'none', border: 'none', color: 'rgba(255,255,240,0.4)',
           fontSize: 18, cursor: 'pointer', lineHeight: 1, padding: '0 2px', flexShrink: 0,
