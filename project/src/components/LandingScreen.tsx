@@ -219,14 +219,14 @@ const RAIN_ICONS = [...ICONS, ...ICONS, ...ICONS];
 function IconRain() {
   // Each column gets a random icon, x position, size, duration, delay
   const columns = useRef(
-    Array.from({ length: 18 }, (_, i) => ({
+    Array.from({ length: 36 }, (_, i) => ({
       id: i,
       icon: RAIN_ICONS[i % RAIN_ICONS.length],
-      x: (i / 18) * 100 + (Math.random() * 4 - 2), // spread across width
-      size: 22 + Math.floor(Math.random() * 18),
-      duration: 6 + Math.random() * 8,
-      delay: -(Math.random() * 14), // negative = already mid-flight
-      opacity: 0.06 + Math.random() * 0.1,
+      x: (i / 36) * 100 + (Math.random() * 2 - 1),
+      size: 24 + Math.floor(Math.random() * 20),
+      duration: 3 + Math.random() * 4,
+      delay: -(Math.random() * 7),
+      opacity: 0.12 + Math.random() * 0.18,
     }))
   ).current;
 
@@ -252,7 +252,7 @@ function IconRain() {
             width: col.size,
             height: col.size,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            filter: 'grayscale(30%)',
+
           }}
         >
           <div style={{ width: col.size, height: col.size }}>
