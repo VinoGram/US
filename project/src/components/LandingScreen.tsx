@@ -380,13 +380,12 @@ const s: Record<string, React.CSSProperties> = {
 
   layout: {
     display: 'flex',
-    flexDirection: 'row',
-    alignItems: 'flex-start',
     gap: 32,
     width: '100%',
     maxWidth: 1200,
     position: 'relative',
     zIndex: 1,
+    alignItems: 'flex-start',
   },
 
   leftCol: {
@@ -395,7 +394,7 @@ const s: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     flexShrink: 0,
     width: 420,
-    minWidth: 320,
+    minWidth: 300,
   },
 
   rightCol: {
